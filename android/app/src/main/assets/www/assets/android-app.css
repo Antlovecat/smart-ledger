@@ -1,0 +1,234 @@
+/* 安卓端适配：触摸屏与安全区 */
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+/* 底部 tab 栏会盖住内容，给页面留出空间 */
+body {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+/* 顶栏半透明会让滚动内容透出来，改成实底 */
+header.sticky {
+  background: var(--background, #fff) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 平台水印固定在右下角，会压住底部 tab，手机端隐藏 */
+miaoda-watermark {
+  display: none !important;
+}
+/* 窄屏表格改为固定布局，金额列不再被挤出屏幕 */
+table.w-full {
+  table-layout: fixed;
+}
+table.w-full th, table.w-full td {
+  padding-left: 6px;
+  padding-right: 6px;
+  white-space: normal;
+  word-break: break-word;
+  font-size: 12px;
+}
+table.w-full td .whitespace-nowrap, table.w-full td span {
+  white-space: normal;
+}
+#lpSyncCard input {
+  font-size: 16px; /* 避免安卓浏览器自动放大 */
+}
+/* 右下角局域网同步圆钮，避开底部 tab 栏 */
+#lpSyncFab {
+  position: fixed;
+  right: 12px;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #0f766e;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(15, 118, 110, .35);
+  z-index: 60;
+  user-select: none;
+}
+#lpSyncFab:active { transform: scale(.94); }
+@media (max-width: 480px) {
+  #lpSyncCard {
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+/* 桌面浮动工具条在手机上隐藏，避免和同步圆钮、底部导航重叠 */
+.lp-dock { display: none !important; }
+
+/* ===== 1.1.9 手机端紧凑排版：参考随手记/挖财，一屏看全 ===== */
+@media (max-width: 640px) {
+  /* 页面外框收紧 */
+  #root .max-w-7xl, #root .max-w-3xl, #root .max-w-2xl {
+    max-width: 100% !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    padding-top: 10px !important;
+    padding-bottom: 14px !important;
+  }
+  #root .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 12px !important; }
+  #root .grid.grid-cols-12 { gap: 6px !important; }
+
+  /* 四个 KPI 强制同排：手机 12 栅格下每张占 3 格 */
+  #root .grid.grid-cols-12 > .col-span-3 {
+    grid-column: span 3 / span 3 !important;
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 > div {
+    border-radius: 10px !important;
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .pt-6 {
+    padding: 7px 5px !important;
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .text-sm {
+    font-size: 10px !important;
+    line-height: 1.15 !important;
+    gap: 2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .text-sm svg {
+    width: 12px !important;
+    height: 12px !important;
+    flex: none !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .text-2xl {
+    font-size: clamp(10px, 3.05vw, 15px) !important;
+    line-height: 1.2 !important;
+    margin-top: 4px !important;
+    white-space: nowrap !important;
+    letter-spacing: -.4px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .text-xs {
+    font-size: 8.5px !important;
+    line-height: 1.2 !important;
+    margin-top: 2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #root .grid.grid-cols-12 > .col-span-3 .text-xs svg { display: none !important; }
+
+  /* 全局字号/间距压缩 */
+  #root .text-2xl { font-size: 18px !important; line-height: 1.25 !important; }
+  #root .text-3xl { font-size: 21px !important; line-height: 1.25 !important; }
+  #root .text-lg { font-size: 15px !important; }
+  #root .text-base { font-size: 14px !important; }
+  #root .text-sm { font-size: 12px !important; }
+  #root .p-3 { padding: 8px !important; }
+  #root .p-4 { padding: 10px !important; }
+  #root .p-6 { padding: 12px !important; }
+  #root .py-6 { padding-top: 10px !important; padding-bottom: 10px !important; }
+  #root .px-6 { padding-left: 10px !important; padding-right: 10px !important; }
+  #root .pt-6 { padding-top: 10px !important; }
+  #root .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 9px !important; }
+  #root .px-4 { padding-left: 8px !important; padding-right: 8px !important; }
+  #root .py-8 { padding-top: 10px !important; padding-bottom: 14px !important; }
+  #root .gap-4 { gap: 8px !important; }
+  #root .gap-6 { gap: 12px !important; }
+  #root .mb-6 { margin-bottom: 12px !important; }
+
+  /* 首页近期流水：4 列固定，日期只留 MM-DD，不横向滚动 */
+  .lp-recent-card .overflow-x-auto { overflow-x: hidden !important; }
+  .lp-recent-card table {
+    table-layout: fixed !important;
+    width: 100% !important;
+    font-size: 11px !important;
+  }
+  .lp-recent-card th, .lp-recent-card td {
+    padding: 5px 3px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .lp-recent-card th:nth-child(1), .lp-recent-card td:nth-child(1) { width: 38px !important; }
+  .lp-recent-card th:nth-child(2), .lp-recent-card td:nth-child(2) { width: auto !important; }
+  .lp-recent-card th:nth-child(3), .lp-recent-card td:nth-child(3) { width: 94px !important; font-size: 9.5px !important; }
+  .lp-recent-card th:nth-child(4), .lp-recent-card td:nth-child(4) { width: 74px !important; font-size: 10px !important; }
+  .lp-recent-card td:nth-child(2) .truncate,
+  .lp-recent-card td:nth-child(2) > div {
+    max-width: none !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .lp-recent-card td:nth-child(1) .tabular-nums { display: none !important; }
+  .lp-recent-card .max-h-\[360px\] { max-height: 300px !important; }
+
+  /* 流水账页：手机只保留 日期/摘要/金额/账户 四列，隐藏分类、支出、余额、操作 */
+  .lp-tx-card .overflow-x-auto { overflow-x: hidden !important; }
+  .lp-tx-card table {
+    table-layout: fixed !important;
+    width: 100% !important;
+    font-size: 11px !important;
+  }
+  .lp-tx-card th, .lp-tx-card td {
+    padding: 6px 3px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    word-break: normal !important;
+  }
+  .lp-tx-card th:nth-child(3), .lp-tx-card td:nth-child(3),
+  .lp-tx-card th:nth-child(5), .lp-tx-card td:nth-child(5),
+  .lp-tx-card th:nth-child(6), .lp-tx-card td:nth-child(6),
+  .lp-tx-card th:nth-child(8), .lp-tx-card td:nth-child(8) {
+    display: none !important;
+  }
+  .lp-tx-card th:nth-child(1), .lp-tx-card td:nth-child(1) { width: 38px !important; }
+  .lp-tx-card th:nth-child(2), .lp-tx-card td:nth-child(2) { width: auto !important; }
+  .lp-tx-card th:nth-child(4), .lp-tx-card td:nth-child(4) { width: 74px !important; font-size: 10px !important; }
+  .lp-tx-card th:nth-child(7), .lp-tx-card td:nth-child(7) { width: 96px !important; font-size: 9.5px !important; }
+  .lp-tx-card td:nth-child(1) .tabular-nums { display: none !important; }
+  .lp-tx-card td:nth-child(2) .truncate { max-width: none !important; }
+}
+
+/* 首页快捷入口标签（1.1.9） */
+.lp-quickbar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.lp-quickbar::-webkit-scrollbar { display: none; }
+.lp-quick-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid hsl(var(--border, 214 32% 91%));
+  background: hsl(var(--card, 0 0% 100%));
+  color: hsl(var(--foreground, 222 47% 11%));
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.lp-quick-chip:active { transform: scale(.96); background: hsl(var(--muted, 210 40% 96%)); }
+@media (max-width: 640px) {
+  .lp-quick-chip { padding: 6px 9px; font-size: 11px; }
+}
+
+/* 输入框统一 16px，避免安卓聚焦放大 */
+#root input, #root select, #root textarea { font-size: 16px; }
+@media (min-width: 641px) {
+  #root input, #root select, #root textarea { font-size: inherit; }
+}
+

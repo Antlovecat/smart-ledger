@@ -1,0 +1,57 @@
+{
+  "name": "smart-ledger-offline",
+  "version": "1.1.16",
+  "description": "智能记账本（离线本地版）",
+  "main": "main.js",
+  "author": "Doubao",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "qrcode-generator": "^2.0.4",
+    "xlsx": "^0.18.5"
+  },
+  "build": {
+    "appId": "com.doubao.smartledger.offline",
+    "productName": "智能记账本",
+    "compression": "maximum",
+    "asar": true,
+    "afterPack": "build/afterPack.js",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lan-sync.js",
+      "ai-local.js",
+      "updater.js",
+      "update-feed.json",
+      "web/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "智能记账本",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {}
+}

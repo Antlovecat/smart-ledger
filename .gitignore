@@ -1,0 +1,33 @@
+# 依赖与构建产物
+node_modules/
+desktop/node_modules/
+desktop/dist/
+android/.gradle/
+android/build/
+android/app/build/
+release/
+*.log
+
+# 本地配置与签名，绝不提交
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+
+# 运行时数据与备份
+*.sqlite
+*.db
+*.json.bak
+旧版桌面版数据备份*.json
+个人记账数据导出样例.xlsx
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
