@@ -3,8 +3,16 @@
 ## 桌面端
 
 - 新增 GitHub Releases 在线更新：启动后自动检查 `latest.json`，发现新版本自动下载并校验 SHA-256，点击“立即更新”静默安装并重启。
+- `github.com` 直连不稳定时自动回退到 `ghfast.top`、`gh-proxy.com` 镜像下载；安装包仍用 SHA-256 校验。
 - 保留本地 `updates` 目录更新通道，离线环境仍可手动投放安装包与 `latest.json`。
 - 版本号升级到 1.1.16。
+
+## 发布资产
+
+- `SmartLedger-1.1.16-update.exe`：Windows 安装包（含在线更新）
+- `SmartLedger-1.1.16-android.apk`：Android 安装包
+- `latest.json`：在线更新清单
+- `SmartLedger-1.1.16-source.zip`：精选源码包
 
 ## 账户页修复（承接 1.1.13）
 
