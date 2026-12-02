@@ -45,15 +45,38 @@ function readJson(file) {
   }
 }
 
+const GITHUB_MIRRORS = [
+  'https://ghfast.top/',
+  'https://gh-proxy.com/'
+];
+
+function cacheBust(url) {
+  return url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+}
+
 async function fetchBuffer(url) {
   if (typeof fetch !== 'function') throw new Error('当前运行时不支持网络请求');
-  const res = await fetch(url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(180000),
-    headers: { 'User-Agent': 'SmartLedger-Updater' }
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + res.statusText);
-  return Buffer.from(await res.arrayBuffer());
+  const candidates = [url];
+  // github.com 在部分网络环境下无法直连；仅对 GitHub 资产追加镜像前缀。
+  // 安装包仍会用 latest.json 中的 SHA-256 校验，镜像无法篡改文件内容。
+  if (/^https:\/\/github\.com\//i.test(url)) {
+    for (const mirror of GITHUB_MIRRORS) candidates.push(mirror + url);
+  }
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(candidate, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(180000),
+        headers: { 'User-Agent': 'SmartLedger-Updater' }
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + res.statusText);
+      return Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError || new Error('网络请求失败');
 }
 
 function createUpdater({ app, log }) {
@@ -127,7 +150,7 @@ function createUpdater({ app, log }) {
   }
 
   async function remoteManifest(feed) {
-    const buf = await fetchBuffer(feed.url);
+    const buf = await fetchBuffer(cacheBust(feed.url));
     const manifest = JSON.parse(buf.toString('utf8'));
     const version = String(manifest.version || '').trim();
     const file = path.basename(String(manifest.file || '').trim());
@@ -158,7 +181,7 @@ function createUpdater({ app, log }) {
     if (!valid) {
       writeLog('INFO', `下载 GitHub 更新包 version=${version} url=${downloadUrl}`);
       const tmp = installer + '.part';
-      const body = await fetchBuffer(downloadUrl);
+      const body = await fetchBuffer(cacheBust(downloadUrl));
       fs.writeFileSync(tmp, body);
       if (expected) {
         const actual = (await sha256(tmp)).toLowerCase();

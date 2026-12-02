@@ -80,7 +80,7 @@ gradle assembleRelease
 
 1. 每个版本创建一个以 `v版本号` 命名的 Release，例如 `v1.1.16`。
 2. Release 上传三个资产：
-   - `智能记账本-1.1.16.exe`
+   - `SmartLedger-1.1.16.exe`（用英文文件名，避免部分终端/代理对中文资产名处理异常）
    - `latest.json`
    - 可选：Android APK
 3. `latest.json` 示例：
@@ -88,10 +88,10 @@ gradle assembleRelease
 ```json
 {
   "version": "1.1.16",
-  "file": "智能记账本-1.1.16.exe",
+  "file": "SmartLedger-1.1.16.exe",
   "sha256": "安装包的 sha256",
   "notes": "更新说明",
-  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/v1.1.16/%E6%99%BA%E8%83%BD%E8%AE%B0%E8%B4%A6%E6%9C%AC-1.1.16.exe"
+  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/v1.1.16/SmartLedger-1.1.16.exe"
 }
 ```
 
@@ -102,6 +102,8 @@ gradle assembleRelease
   "url": "https://github.com/Antlovecat/smart-ledger/releases/latest/download/latest.json"
 }
 ```
+
+- 如果 `github.com` 直连不稳定，更新器会自动尝试 `ghfast.top`、`gh-proxy.com` 镜像前缀；安装包仍会用 `latest.json` 的 SHA-256 校验，镜像无法篡改文件内容。
 
 软件启动约 1.2 秒后检查；发现更高版本会在左下角提示“发现新版本”，点“立即更新”会下载、校验 SHA-256、静默安装并重启。点“稍后”只在本次运行中隐藏。每 30 分钟和窗口重新可见时会复查。
 
@@ -155,4 +157,5 @@ Token 至少需要 `repo`（经典）或 `Contents: Read and write`（细粒度�
 - 不要提交个人账目、截图、API Key、keystore 或签名密码。
 - 涉及前端构建产物的改动，请说明修改的增强脚本和验证步骤。
 - Windows 与 Android 两端共享的补丁，请同步修改并分别验证。
+
 

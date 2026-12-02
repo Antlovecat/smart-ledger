@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $updateRoot = Join-Path $root 'release'
 $tagName = if ($Tag) { $Tag } else { "v$Version" }
-$name = "智能记账本-$Version.exe"
+$name = "SmartLedger-$Version.exe"
 $source = (Resolve-Path -LiteralPath $Installer).Path
 $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLower()
 
