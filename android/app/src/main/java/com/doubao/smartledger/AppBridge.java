@@ -37,6 +37,15 @@ public class AppBridge {
     }
 
     @JavascriptInterface
+    public String getAppVersion() {
+        try {
+            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
     public void invoke(final int id, final String method, final String argsJson) {
         pool.execute(() -> {
             String payload;

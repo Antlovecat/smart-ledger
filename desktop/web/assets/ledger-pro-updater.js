@@ -2,8 +2,18 @@
 (function () {
   if (!window.ledgerPro || !window.ledgerPro.updates) return;
   var DISMISS_KEY = 'ledgerpro:update-dismissed-v1';
+  var AUTO_KEY = 'ledgerpro:auto-update-v1';
   var checking = false;
   var installing = false;
+
+  function autoEnabled() {
+    try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch (e) { return true; }
+  }
+
+  function setAutoEnabled(on) {
+    try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) { /* 忽略 */ }
+    if (on) setTimeout(function () { check(false); }, 120);
+  }
 
   function dismissedVersion() {
     try { return sessionStorage.getItem(DISMISS_KEY) || ''; } catch (e) { return ''; }
@@ -88,25 +98,37 @@
     });
   }
 
-  function check() {
-    if (checking || installing) return;
+  function check(force) {
+    if (checking || installing) return Promise.resolve(null);
+    if (!force && !autoEnabled()) return Promise.resolve(null);
     checking = true;
-    window.ledgerPro.updates.check().then(function (info) {
+    return window.ledgerPro.updates.check().then(function (info) {
       checking = false;
       if (!info || !info.available) {
-        close();
-        return;
+        if (force) close();
+        return info || null;
       }
-      if (dismissedVersion() === info.version) return;
+      if (!force && dismissedVersion() === info.version) return info;
       show(info);
-    }).catch(function () {
+      return info;
+    }).catch(function (e) {
       checking = false;
+      if (force) throw e;
+      return null;
     });
   }
 
-  setTimeout(check, 1200);
-  setInterval(check, 30 * 60 * 1000);
+  window.ledgerProUpdateUI = {
+    check: function () { return check(true); },
+    show: show,
+    close: close,
+    isAutoEnabled: autoEnabled,
+    setAutoEnabled: setAutoEnabled
+  };
+
+  setTimeout(function () { check(false); }, 1200);
+  setInterval(function () { check(false); }, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) setTimeout(check, 200);
+    if (!document.hidden) setTimeout(function () { check(false); }, 200);
   });
 })();

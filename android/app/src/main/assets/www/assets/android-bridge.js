@@ -27,9 +27,16 @@
     });
   }
 
+  var appVersion = '1.1.0';
+  try {
+    if (window.AndroidNative && typeof window.AndroidNative.getAppVersion === 'function') {
+      appVersion = window.AndroidNative.getAppVersion() || appVersion;
+    }
+  } catch (e) { /* 忽略 */ }
+
   window.appNative = {
     platform: 'android',
-    version: '1.1.0',
+    version: appVersion,
     isOffline: true,
     getStorageSnapshot: function () {
       var out = {};
