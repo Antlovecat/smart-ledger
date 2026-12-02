@@ -24,9 +24,10 @@
 
 在仓库的 **Releases** 页面下载：
 
-- `智能记账本-x.y.z.exe`：Windows 10/11 x64 安装包
-- `智能记账本-x.y.z-android.apk`：Android 8.0+ 安装包
+- `SmartLedger-x.y.z.exe`：Windows 10/11 x64 安装包；当前 1.1.16 资产名为 `SmartLedger-1.1.16-update.exe`
+- `SmartLedger-x.y.z-android.apk`：Android 8.0+ 安装包
 - `latest.json`：桌面端自动更新清单
+- `SmartLedger-x.y.z-source.zip`：精选源码包（仓库页面也会自动提供完整源码压缩包）
 
 > Windows 安装包暂未做代码签名，SmartScreen 可能提示“未知发布者”。请核对 Release 页面的 SHA-256 后再运行。
 
