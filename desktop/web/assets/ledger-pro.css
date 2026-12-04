@@ -323,4 +323,4 @@
 #root .lp-quickbar { display: none !important; }
 
 /* 看板卡片隐藏态（长按编辑里的"卡片显隐"） */
-#root .lp-dash-card.lp-dash-hidden { display: none !important; }
+#root .lp-dash-card.lp-dash-hidden { display: block !important; align-self: start !important; }
