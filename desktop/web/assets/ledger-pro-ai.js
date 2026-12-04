@@ -3,7 +3,6 @@
   const KEY = "__miaoda___global____:__app_pac_all_data_v1";
   const CFG_KEY = "__app_ai_api_config__";
   const HIDDEN_KEY = "ledgerpro:hidden-nav";
-  const CURVE_KEY = "ledgerpro:hide-invest-curve";
   const SPACE_KEY = "ledgerpro:ocr-space-key";
   const readData = () => {
     try {
@@ -636,23 +635,15 @@
     const card = el("div", "lp-set-card");
     card.style.cssText = "background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(16,24,40,.06);border:1px solid #e9edf5";
     const hidden = hiddenNav();
-    const curveHidden = localStorage.getItem(CURVE_KEY) === "1";
     card.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:#1c2432">
-        <span>界面与功能入口</span><span style="font-size:12px;font-weight:400;color:#8a94a6">页面入口显隐 · 投资曲线开关 · 识别 Key</span>
+        <span>界面与功能入口</span><span style="font-size:12px;font-weight:400;color:#8a94a6">页面入口显隐 · 识别 Key</span>
       </div>
       <div style="font-size:12px;color:#6b7688;margin:6px 0 10px">关掉的入口会同时从顶部导航和右下角浮动按钮隐藏（功能仍可通过地址访问），适合只用记账、不想被其他功能打扰的人。</div>
       <div style="display:flex;justify-content:flex-end;margin:-4px 0 6px">
         <button class="lp-set-reset" style="border:1px solid #dce6f6;background:#f4f8ff;color:#2563eb;font-size:12px;padding:5px 12px;border-radius:8px;cursor:pointer;font-family:inherit">全部显示</button>
       </div>
       <div class="lp-set-list"></div>
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid #f1f4f9">
-        <div style="font-size:13px;font-weight:600;color:#34435c;margin-bottom:6px">投资总额曲线卡片</div>
-        <label style="${SWITCH_STYLE};border-bottom:0">
-          <span style="font-size:13px;color:#34435c">在“投资管理”页显示投资总额走势图</span>
-          <input type="checkbox" class="lp-set-curve" ${curveHidden ? "" : "checked"} />
-        </label>
-      </div>
       <div style="margin-top:14px;padding:12px;background:#f7f9fd;border-radius:9px;font-size:12px;color:#6b7688;line-height:1.8">
         <b style="color:#34435c">内置识别</b><br/>
         · 语音记账：用本机 Windows 中文语音识别，免联网、免 Key（右下角“🎤 语音记账”）<br/>
@@ -698,13 +689,6 @@
       }
       toast(v ? "已保存 OCR Key，账单识别会用你自己的额度" : "已清空 OCR Key，改用公共演示额度");
     });
-    card.querySelector(".lp-set-curve").addEventListener("change", (e) => {
-      try {
-        localStorage.setItem(CURVE_KEY, e.target.checked ? "0" : "1");
-      } catch (err) {
-      }
-      toast(e.target.checked ? "已显示投资总额曲线" : "已隐藏投资总额曲线，切到投资管理生效");
-    });
     return card;
   }
   function injectSettings() {
@@ -725,8 +709,6 @@
     NAV_ITEMS.forEach(([href], i) => {
       if (cbs[i]) cbs[i].checked = hidden.indexOf(href) < 0;
     });
-    const curve = card.querySelector(".lp-set-curve");
-    if (curve) curve.checked = localStorage.getItem(CURVE_KEY) !== "1";
     const space = card.querySelector(".lp-set-space");
     if (space && document.activeElement !== space) space.value = localStorage.getItem(SPACE_KEY) || "";
   }

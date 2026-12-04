@@ -55,8 +55,6 @@
 .lp-legend .dot.mv { background: #16a34a; }
 .lp-legend .dot.sse { background: #f0a52a; }
 .lp-legend .dot.spx { background: #7b61ff; }
-.lp-legend .dot.fut { background: #0ea5e9; }
-.lp-legend .dot.metal { background: #a855f7; }
 .lp-legend .lp-spacer { flex: 1; }
 .lp-kpi { color: #6b7688; }
 .lp-kpi b { color: #1c2432; margin-left: 3px; font-variant-numeric: tabular-nums; }
@@ -112,14 +110,7 @@
 .lp-basis button.on, .lp-full-basis button.on { background: #fff; color: #2563eb; font-weight: 600; box-shadow: 0 1px 4px rgba(23, 43, 77, .10); }
 
 /* 持仓成本 */
-.lp-detail-head { margin-top: 10px; display: flex; justify-content: flex-start; }
-.lp-detail-toggle {
-  border: 1px solid #e2e9f4; background: #f8fafd; color: #5b6b80; font-size: 12px;
-  padding: 6px 12px; border-radius: 8px; cursor: pointer; font-family: inherit;
-}
-.lp-detail-toggle:hover { background: #eef4ff; color: #2563eb; }
-.lp-detail-arrow { margin-left: 4px; }
-.lp-cost { border-top: 1px dashed #e6ebf3; padding-top: 12px; margin-top: 8px; }
+.lp-cost { border-top: 1px dashed #e6ebf3; padding-top: 12px; margin-top: 4px; }
 .lp-cost-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .lp-cost-head span { font-size: 12px; color: #6b7688; }
 .lp-cost-list { display: flex; flex-direction: column; gap: 6px; }
@@ -133,12 +124,6 @@
 .lp-cost-sum { font-size: 12px; color: #8b97a8; text-align: right; white-space: nowrap; }
 .lp-cost-sum b { color: #1c2432; font-variant-numeric: tabular-nums; }
 .lp-cost-save { border: 1px solid #dce6f6; background: #f4f8ff; color: #2563eb; font-size: 12px; padding: 5px 12px; border-radius: 8px; cursor: pointer; font-family: inherit; }
-
-/* 隐藏投资总额曲线（保留持仓成本 / 可用资金录入） */
-.lp-panel.lp-curve-off .lp-panel-head,
-.lp-panel.lp-curve-off .lp-chart-box,
-.lp-panel.lp-curve-off .lp-legend { display: none; }
-.lp-panel.lp-curve-off { padding-top: 4px; }
 
 /* 内置语音 / 账单识别 */
 .lp-ai-hint { font-size: 12px; color: #7b8798; line-height: 1.7; background: #f7f9fd; border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; }
@@ -293,18 +278,6 @@
   border-radius: 9px; padding: 9px 11px; font-size: 11px; line-height: 1.7;
 }
 
-/* 账户页四个指标卡：在脚本加类之前就保持一行，避免待办卡先掉到第二行再回位 */
-#root .grid.grid-cols-12:has(> .md\:col-span-4:nth-child(3)):has(> .col-span-12:last-child) {
-  display: flex !important;
-  gap: 10px !important;
-  align-items: stretch !important;
-}
-#root .grid.grid-cols-12:has(> .md\:col-span-4:nth-child(3)):has(> .col-span-12:last-child) > * {
-  flex: 1 1 0 !important;
-  min-width: 0 !important;
-  grid-column: auto !important;
-}
-
 /* ============ 投资面板在窄宽度（一栏）时的自适应 ============ */
 .lp-panel { container-type: inline-size; min-width: 0; }
 .lp-panel, .lp-panel * { min-width: 0; }
@@ -325,3 +298,29 @@
   .lp-cost-head, .lp-cash-head { flex-wrap: wrap; gap: 6px; }
   .lp-cost-save, .lp-cash-save { flex: none; }
 }
+
+/* 数据看板 12 栅格：补回被构建遗漏的跨列规则，避免卡片挤成单列细条 */
+#root .grid.grid-cols-12 > .col-span-3 {
+  grid-column: span 3 / span 3 !important;
+  min-width: 0 !important;
+}
+#root .grid.grid-cols-12 > .col-span-6 {
+  grid-column: span 6 / span 6 !important;
+  min-width: 0 !important;
+}
+#root .grid.grid-cols-12 > .col-span-12 {
+  grid-column: span 12 / span 12 !important;
+  min-width: 0 !important;
+}
+@media (min-width: 641px) {
+  #root .grid.grid-cols-12 > .md\:col-span-6 {
+    grid-column: span 6 / span 6 !important;
+    min-width: 0 !important;
+  }
+}
+
+/* 看板顶部重复的快捷入口行：与导航栏重复，统一隐藏（构建产物自带 .lp-quickbar 裸 DOM，无样式） */
+#root .lp-quickbar { display: none !important; }
+
+/* 看板卡片隐藏态（长按编辑里的"卡片显隐"） */
+#root .lp-dash-card.lp-dash-hidden { display: none !important; }

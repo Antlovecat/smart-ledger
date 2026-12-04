@@ -685,7 +685,7 @@
       if (panel && panel.parentNode) panel.remove();
       return;
     }
-    if (panel && panel.isConnected) { applyCurveFlag(panel); return; }
+    if (panel && panel.isConnected) return;
     const grid = Array.from(document.querySelectorAll('div.grid')).find(
       (g) => g.textContent.includes('持仓市值') && g.textContent.includes('累计投入')
     );
@@ -697,14 +697,6 @@
     renderCash(panel);
     renderCost(panel);
     drawChart(panel);
-    applyCurveFlag(panel);
-  }
-
-  function applyCurveFlag(p) {
-    const off = localStorage.getItem('ledgerpro:hide-invest-curve') === '1';
-    const was = p.classList.contains('lp-curve-off');
-    p.classList.toggle('lp-curve-off', off);
-    if (was && !off) setTimeout(() => drawChart(p), 60);
   }
 
   seedFromSnapshots();

@@ -84,8 +84,8 @@
       <div class="field"><label>日期</label><input id="date" type="date" /></div>
       <div class="field"><label>备注</label><input id="note" type="text" placeholder="如 午餐、工资" /></div>
     </div>
-    <button class="btn" id="save">保存并同步</button>
-    <button class="btn ghost" id="refresh">从电脑拉取最新数据</button>
+    <button class="btn" id="save">保存到手机</button>
+    <button class="btn ghost" id="refresh">与电脑同步（先比对再确认）</button>
   </div>
 
   <div class="card">
@@ -103,6 +103,29 @@
   let state = null;
   let type = 'expense';
   let pendingCount = 0;
+  const LOCAL_KEY = 'lp_phone_ledger_v1';
+  const PENDING_KEY = 'lp_phone_pending_v1';
+
+  function readLocal(){
+    try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch(e){ return null; }
+  }
+  function writeLocal(d){
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(d)); } catch(e){}
+  }
+  function readPending(){
+    try { const a = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; }
+  }
+  function writePending(list){
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch(e){}
+  }
+  function stats(d){
+    const tx = (d && d.transactions) || [];
+    const ids = {}; let latest = '';
+    tx.forEach(t => { if(!t || !t.id) return; ids[t.id] = 1; const s = String(t.updatedAt || t.createdAt || t.date || ''); if(s > latest) latest = s; });
+    return { count: tx.length, ids, latest, accounts: ((d && d.accounts) || []).length };
+  }
+  function newerText(a, b){ return a === b ? '两边一样新' : (a > b ? '手机端更新' : '电脑端更新'); }
+  function richerText(a, b){ return a === b ? '两边条数相同' : (a > b ? '手机端更多' : '电脑端更多'); }
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => (Number(n) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -121,10 +144,13 @@
       const r = await fetch(API('/api/state'), { cache: 'no-store' });
       const j = await r.json();
       if(!j.ok){ $('conn').textContent = j.error || '同步码无效'; return; }
-      state = JSON.parse(j.data || '{}');
-      pendingCount = j.pendingCount || 0;
+      const remote = JSON.parse(j.data || '{}');
+      let local = readLocal();
+      if (!local) { local = remote; writeLocal(local); }
+      state = local;
+      pendingCount = readPending().length;
       $('conn').textContent = '已连接电脑 · 数据更新于 ' + new Date(j.updatedAt || Date.now()).toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
-      $('pendingTip').textContent = '待同步：' + pendingCount + ' 笔（回到电脑后点“同步手机记录”即可合入）';
+      $('pendingTip').textContent = '手机本地新增：' + pendingCount + ' 笔（点“与电脑同步”比对后再上传）';
       fillSelects();
       render();
     }catch(e){
@@ -200,21 +226,68 @@
       updatedAt: todayStr()
     };
     const btn = $('save'); btn.disabled = true;
-    try{
-      const r = await fetch(API('/api/records'), {
-        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({records:[rec]})
-      });
-      const j = await r.json();
-      if(!j.ok) throw new Error(j.error || '保存失败');
-      pendingCount = j.pendingCount || (pendingCount+1);
-      $('pendingTip').textContent = '待同步：' + pendingCount + ' 笔（回到电脑后点“同步手机记录”即可合入）';
-      $('amount').value = ''; $('note').value = '';
-      toast('已记下，回电脑后自动合入');
-    }catch(e){ toast(e.message || '保存失败'); }
+    // 先只存在手机上：真正上传要等比对确认，避免把旧数据整包推给电脑
+    const local = readLocal() || { transactions: [], accounts: [], categories: [] };
+    local.transactions = local.transactions || [];
+    local.transactions.push(rec);
+    local.updatedAt = todayStr();
+    writeLocal(local);
+    const pend = readPending();
+    pend.push(rec);
+    writePending(pend);
+    state = local;
+    pendingCount = pend.length;
+    $('pendingTip').textContent = '手机本地新增：' + pendingCount + ' 笔（点“与电脑同步”比对后再上传）';
+    render();
+    $('amount').value = ''; $('note').value = '';
+    toast('已保存到手机，点“与电脑同步”上传');
     btn.disabled = false;
   });
 
-  $('refresh').addEventListener('click', () => { load().then(()=>toast('已拉取电脑最新数据')); });
+  $('refresh').addEventListener('click', async () => {
+    const btn = $('refresh'); btn.disabled = true;
+    try{
+      const r = await fetch(API('/api/state'), { cache: 'no-store' });
+      const j = await r.json();
+      if(!j.ok){ toast(j.error || '读取电脑数据失败'); btn.disabled = false; return; }
+      const remote = JSON.parse(j.data || '{}');
+      const local = readLocal() || remote;
+      const ls = stats(local), rs = stats(remote);
+      const pend = readPending();
+      const up = pend.filter(rec => !rs.ids[rec.id]);
+      const down = (remote.transactions || []).filter(t => t && t.id && !ls.ids[t.id]);
+      const lines = [
+        '对比结果：手机端 ' + ls.count + ' 条（最新 ' + (ls.latest || '—') + '）',
+        '电脑端 ' + rs.count + ' 条（最新 ' + (rs.latest || '—') + '）',
+        richerText(ls.count, rs.count) + '，' + newerText(ls.latest, rs.latest) + '，以较新且较多的为准，只同步新增。'
+      ];
+      if (up.length) lines.push('本次手机端新增 ' + up.length + ' 条数据，是否将新数据导入电脑？');
+      if (down.length) lines.push('另有电脑端新增 ' + down.length + ' 条，将一并导入手机。');
+      if (!up.length && !down.length) { toast('两边数据一致，无需同步'); btn.disabled = false; return; }
+      if (!window.confirm(lines.join('\n\n'))) { toast('已取消，两边数据都没有改动'); btn.disabled = false; return; }
+      if (up.length) {
+        const pr = await fetch(API('/api/records'), {
+          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({records: up})
+        });
+        const pj = await pr.json();
+        if (!pj.ok) throw new Error(pj.error || '上传失败');
+      }
+      // 以电脑为基准合并：电脑较新/较多的记录 + 手机本地仍有但电脑没有的记录
+      const merged = JSON.parse(JSON.stringify(remote));
+      merged.transactions = merged.transactions || [];
+      const seen = {};
+      merged.transactions.forEach(t => { if (t && t.id) seen[t.id] = 1; });
+      (local.transactions || []).forEach(t => { if (t && t.id && !seen[t.id]) { merged.transactions.push(t); seen[t.id] = 1; } });
+      writeLocal(merged);
+      writePending([]);
+      state = merged;
+      pendingCount = 0;
+      fillSelects(); render();
+      $('pendingTip').textContent = '手机本地新增：0 笔（已同步到电脑 ' + up.length + ' 条）';
+      toast('同步完成：上传 ' + up.length + ' 条，导入电脑新增 ' + down.length + ' 条');
+    }catch(e){ toast(e.message || '同步失败'); }
+    btn.disabled = false;
+  });
 
   $('date').value = todayStr();
   load();

@@ -197,6 +197,76 @@ table.w-full td .whitespace-nowrap, table.w-full td span {
   .lp-tx-card td:nth-child(2) .truncate { max-width: none !important; }
 }
 
+/* ===== 平板适配（641–1100px）：KPI 两列、卡片金额不溢出 ===== */
+@media (min-width: 641px) and (max-width: 1100px) {
+  /* 四张 KPI 由一排四张改为 2×2，避免卡片过窄导致金额伸出边框 */
+  #root .grid.grid-cols-12 > .md\:col-span-3 {
+    grid-column: span 6 / span 6 !important;
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .md\:col-span-3 > div {
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .md\:col-span-3 .pt-6 {
+    min-width: 0 !important;
+  }
+  #root .grid.grid-cols-12 > .md\:col-span-3 .text-sm {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  /* 金额限定在卡片内：单行显示，超出用省略号，绝不伸出边框 */
+  #root .grid.grid-cols-12 > .md\:col-span-3 .text-2xl,
+  #root .grid.grid-cols-12 > .md\:col-span-3 .text-3xl {
+    font-size: clamp(20px, 2.8vw, 26px) !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+  }
+  #root .grid.grid-cols-12 > .md\:col-span-3 .text-xs {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+
+/* 平板宽度（768–1100px）：顶部导航改为单行横向滚动，文字不再竖排 */
+@media (min-width: 768px) and (max-width: 1100px) {
+  header nav {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    min-width: 0 !important;
+    gap: 0 !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  header nav::-webkit-scrollbar { display: none; }
+  header nav a {
+    flex: none !important;
+    white-space: nowrap !important;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    font-size: 12px !important;
+    gap: 4px !important;
+  }
+  header nav a svg { width: 14px !important; height: 14px !important; }
+  header .font-semibold { white-space: nowrap !important; }
+}
+
+/* 800px 左右宽度按钮再收紧一点，保证品牌名不被压成两行 */
+@media (min-width: 768px) and (max-width: 900px) {
+  header nav a {
+    font-size: 11px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    gap: 3px !important;
+  }
+  header nav a svg { width: 13px !important; height: 13px !important; }
+}
+
 /* 首页快捷入口标签（1.1.9） */
 .lp-quickbar {
   display: flex;

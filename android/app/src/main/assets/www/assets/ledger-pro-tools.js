@@ -553,7 +553,10 @@
     async function refreshPending() {
       const recs = await window.ledgerPro.lanPull();
       window._lpPending = recs || [];
-      countBox.textContent = `${window._lpPending.length} 笔`;
+      const deskCount = (readData().transactions || []).length;
+      countBox.textContent = window._lpPending.length
+        ? `${window._lpPending.length} 笔待导入（电脑 ${deskCount} 笔）`
+        : `0 笔（电脑 ${deskCount} 笔）`;
       mergeBtn.disabled = !window._lpPending.length;
       mergeBtn.textContent = window._lpPending.length ? `同步手机记录（${window._lpPending.length}）` : "同步手机记录";
       const badge = document.querySelector(".lp-dock-btn .dot-badge");
@@ -576,12 +579,27 @@
       const recs = window._lpPending || [];
       if (!recs.length) return;
       const d = readData();
+      // 只把手机端新增（电脑还没有的）记录合入，并在确认框里写清楚本次新增条数
+      const fresh = recs.filter((r) => !(d.transactions || []).some((t) => t.id === r.id));
+      const desktopCount = (d.transactions || []).length;
+      const phoneCount = desktopCount + fresh.length;
+      if (!fresh.length) {
+        toast("手机待同步记录都已在账本里，无需重复导入");
+        await window.ledgerPro.lanAck(recs.map((r) => r.id));
+        refreshPending();
+        return;
+      }
+      const ok = window.confirm(
+        "比对结果：手机端 " + phoneCount + " 条流水／电脑端 " + desktopCount + " 条流水。" +
+        "以较新且较多的数据为准，只导入电脑没有的记录。\n\n" +
+        "本次手机端新增 " + fresh.length + " 条数据，是否将新数据导入电脑？"
+      );
+      if (!ok) {
+        toast("已取消，电脑账本没有改动");
+        return;
+      }
       const ids = [];
-      recs.forEach((r) => {
-        if ((d.transactions || []).some((t) => t.id === r.id)) {
-          ids.push(r.id);
-          return;
-        }
+      fresh.forEach((r) => {
         d.transactions.push({
           id: r.id,
           date: r.date,
@@ -594,7 +612,7 @@
           item: r.item || "",
           source: "mobile",
           createdAt: r.createdAt || r.date,
-          updatedAt: r.date
+          updatedAt: r.updatedAt || r.date
         });
         const acc = (d.accounts || []).find((a) => a.id === r.accountId);
         if (acc) acc.balance = +((Number(acc.balance) || 0) + (r.type === "income" ? Number(r.amount) : -Number(r.amount))).toFixed(2);
@@ -605,15 +623,23 @@
         toast("写入失败");
         return;
       }
-      await window.ledgerPro.lanAck(ids);
+      await window.ledgerPro.lanAck(ids.concat(recs.filter((r) => fresh.indexOf(r) < 0).map((r) => r.id)));
       await window.ledgerPro.lanSeed(JSON.stringify(d));
       mask.remove();
-      toast(`已合入 ${ids.length} 笔手机记录，正在刷新…`);
+      toast(`已导入 ${ids.length} 条手机新增记录，正在刷新…`);
       reloadApp();
     });
     reseedBtn.addEventListener("click", async () => {
-      const ok = await window.ledgerPro.lanSeed(JSON.stringify(readData()));
-      toast(ok ? "已把电脑最新账本推到手机" : "推送失败");
+      const d = readData();
+      const cnt = (d.transactions || []).length;
+      const accs = (d.accounts || []).length;
+      const ok = window.confirm(
+        "本次将把电脑端账本推送到手机：流水 " + cnt + " 条、账户 " + accs + " 个。\n" +
+        "手机上已有的记录不会被删除，只补充缺失的数据。\n\n是否推送？"
+      );
+      if (!ok) return;
+      const pushed = await window.ledgerPro.lanSeed(JSON.stringify(d));
+      toast(pushed ? "已把电脑最新账本推到手机" : "推送失败");
       refreshPending();
     });
     const info = await window.ledgerPro.lanInfo();

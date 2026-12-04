@@ -51503,7 +51503,12 @@ function eFe() {
             continue;
           }
         }
-        Math.abs(r12 - e11.currentPrice) < 1e-4 || (a10(e11.id, { currentPrice: r12, navDate: n11.navDate ?? void 0 }), m11.push({ id: e11.id, expectedPrice: r12, expectedNavDate: n11.navDate }), p11++);
+        let staleQuote = !!(n11.navDate && e11.navDate && n11.navDate < e11.navDate);
+        if (!staleQuote) {
+          let dateNewer = !!(n11.navDate && n11.navDate !== e11.navDate);
+          let priceChanged = Math.abs(r12 - e11.currentPrice) >= 5e-5;
+          (dateNewer || priceChanged) && (a10(e11.id, { currentPrice: r12, navDate: n11.navDate ?? void 0 }), m11.push({ id: e11.id, expectedPrice: r12, expectedNavDate: n11.navDate }), p11++);
+        }
       }
       await new Promise((e11) => setTimeout(e11, 50));
       let g11 = [];

@@ -27,7 +27,19 @@
       '.lp-tx-filter-card .lp-filter-field input[type="date"]{font-size:10.5px!important;padding-right:2px!important;}',
       '.lp-tx-filter-card .lp-filter-field input[type="date"]::-webkit-calendar-picker-indicator{width:12px!important;height:12px!important;margin-left:1px!important;padding:0!important;}',
       '.lp-tx-filter-card .lp-filter-keyword{grid-column:1/-1;order:99;}',
+      '.lp-tx-filter-card .lp-filter-keyword input{padding-left:30px!important;}',
+      '.lp-tx-filter-card .lp-filter-keyword .pointer-events-none{left:8px!important;width:13px!important;height:13px!important;}',
       '@media(max-width:360px){.lp-tx-filter-card .lp-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}',
+
+      /* 流水页标题区：标题与四个操作按钮分两行，按钮保持一行 */
+      '.lp-tx-head{flex-direction:column!important;align-items:stretch!important;gap:8px!important;}',
+      '.lp-tx-head>div:first-child{width:100%;min-width:0!important;}',
+      '.lp-tx-actions{display:flex!important;flex-wrap:nowrap!important;gap:5px!important;width:100%!important;min-width:0!important;overflow-x:auto!important;padding-bottom:2px!important;scrollbar-width:none;}',
+      '.lp-tx-actions::-webkit-scrollbar{display:none;}',
+      '.lp-tx-actions>button{flex:0 0 auto!important;height:28px!important;padding:0 6px!important;font-size:11px!important;gap:2px!important;}',
+      '.lp-tx-actions>button svg{width:12px!important;height:12px!important;margin-right:0!important;}',
+      '.lp-tx-summary{font-size:11px!important;line-height:1.75!important;white-space:normal!important;}',
+      '.lp-tx-summary .lp-sum-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
 
       /* 底部加号：记一笔流水拆成普通 / 语音两个入口 */
       '.lp-entry-choice-wrap{display:grid;grid-template-columns:1fr 1fr;gap:10px;}',
@@ -42,16 +54,24 @@
       '#root .lp-acc-head .text-muted-foreground{display:none!important;}',
       '#root .lp-acc-head>[data-lp-desc]{display:none!important;}',
       '#root .lp-set-card{padding:8px 14px!important;}',
-      '#root .lp-acc-head{padding:12px 48px 12px 14px!important;min-height:44px!important;}',
+      '#root .lp-acc-head{padding:12px 14px!important;min-height:44px!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
       '#root .lp-acc-head>.tracking-tight{font-size:14px!important;line-height:20px!important;}',
       '#root .lp-acc-card{margin-bottom:8px;}',
       '#root .lp-settings-drag{display:none!important;}',
       '.lp-dock-voice{display:none!important;}',
-      '.lp-mobile-order{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;z-index:8;}',
-      '.lp-mobile-order button{width:28px;height:20px;padding:0;border:1px solid #dfe6f1;border-radius:5px;background:#fff;color:#64748b;font-size:11px;line-height:18px;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}',
-      '.lp-mobile-order button:active{background:#eef4ff;color:#2563eb;}',
-      '.lp-mobile-order button:disabled{opacity:.3;cursor:default;}',
-      '}'
+      '.lp-set-editing{box-shadow:0 0 0 2px rgba(37,99,235,.75),0 8px 24px rgba(15,23,42,.16)!important;}',
+      '.lp-set-hidden{display:none!important;}',
+      '.lp-settings-restore{display:flex;align-items:center;justify-content:space-between;width:100%;height:34px;margin:0 0 8px;padding:0 12px;border:1px dashed rgba(37,99,235,.35);border-radius:9px;background:#f6f9ff;color:#475569;font-size:12px;cursor:pointer;}',
+      '.lp-settings-restore b{color:#2563eb;}',
+      '.lp-set-editbar{position:fixed;left:10px;right:10px;bottom:82px;z-index:9999;display:none;align-items:center;gap:5px;padding:8px 9px;border:1px solid rgba(37,99,235,.28);border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 10px 28px rgba(15,23,42,.2);}',
+      '.lp-set-editbar.show{display:flex;}',
+      '.lp-set-editbar .lp-set-edit-name{flex:1 1 auto;min-width:0;font-size:11px;font-weight:600;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.lp-set-editbar button{flex:0 0 auto;height:30px;padding:0 8px;border:1px solid #dbe4f0;border-radius:8px;background:#fff;color:#475569;font-size:11px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;}',
+      '.lp-set-editbar button:active{background:#eef4ff;color:#2563eb;}',
+      '.lp-set-editbar button[data-act="done"]{background:#2563eb;border-color:#2563eb;color:#fff;}',
+      '.lp-set-editbar button[data-act="hide"]{color:#b45309;border-color:#f1d5a8;background:#fffbeb;}',
+      '.lp-set-editbar button:disabled{opacity:.32;cursor:default;}',
+      '}',
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -92,16 +112,153 @@
     var normal = buttons.find(function (b) { return b.textContent.trim() === '记一笔流水'; });
     if (!normal) return;
 
+    // 保留原按钮用于触发 React Router 导航；普通 <a> 会整页重载，
+    // 导致应用锁重新弹出且丢失 ?action=add 的后续动作。
+    normal.style.display = 'none';
     var wrap = document.createElement('div');
     wrap.className = 'lp-entry-choice-wrap';
-    wrap.innerHTML =
-      '<a class="lp-entry-choice" href="/transactions?action=add">' +
-        '<span class="ico">✎</span><span>普通记一笔</span><small>手动填写</small>' +
-      '</a>' +
-      '<a class="lp-entry-choice voice" href="/voice">' +
-        '<span class="ico">🎤</span><span>语音记账</span><small>说一句自动识别</small>' +
-      '</a>';
-    normal.replaceWith(wrap);
+    var normalBtn = document.createElement('button');
+    normalBtn.type = 'button';
+    normalBtn.className = 'lp-entry-choice';
+    normalBtn.innerHTML = '<span class="ico">✎</span><span>普通记一笔</span><small>手动填写</small>';
+    normalBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      normal.click();
+    });
+    var voiceBtn = document.createElement('button');
+    voiceBtn.type = 'button';
+    voiceBtn.className = 'lp-entry-choice voice';
+    voiceBtn.innerHTML = '<span class="ico">🎤</span><span>语音记账</span><small>说一句自动识别</small>';
+    voiceBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var link = document.querySelector('a[href="/voice"]');
+      if (link) link.click();
+    });
+    wrap.appendChild(normalBtn);
+    wrap.appendChild(voiceBtn);
+    normal.parentNode.insertBefore(wrap, normal);
+  }
+
+  /* ---------- 底部加号快捷动作：进入页面后自动打开对应弹窗 ---------- */
+  var actionGuard = { key: '', clickedAt: 0, dropdownOpened: false };
+
+  function visible(el) {
+    return !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  }
+
+  function findButton(text, root) {
+    var list = [].slice.call((root || document).querySelectorAll('button'));
+    return list.find(function (b) { return visible(b) && (b.textContent || '').replace(/\s+/g, '').trim() === text; });
+  }
+
+  function hasActionDialog() {
+    return [].slice.call(document.querySelectorAll('[role="dialog"]')).some(function (d) {
+      if (d.querySelector('.lp-entry-choice-wrap')) return false;
+      return /记一笔|编辑交易|账户转账|信用卡还款|新增账户|编辑账户/.test(d.innerText || '');
+    });
+  }
+
+  function clearActionQuery() {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.delete('action');
+      var clean = u.pathname + (u.search ? u.search : '') + u.hash;
+      history.replaceState(history.state, '', clean);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function handleRouteAction() {
+    if (!isMobile()) return;
+    var u;
+    try { u = new URL(location.href); } catch (e) { return; }
+    var action = u.searchParams.get('action');
+    if (!action) return;
+
+    var key = u.pathname + '?' + u.searchParams.toString();
+    if (actionGuard.key !== key) actionGuard = { key: key, clickedAt: 0, dropdownOpened: false };
+    if (hasActionDialog()) { clearActionQuery(); return; }
+    if (Date.now() - actionGuard.clickedAt < 700) return;
+
+    if (u.pathname === '/transactions' && action === 'add' && !u.searchParams.get('account')) {
+      var addTx = findButton('记一笔');
+      if (addTx) {
+        actionGuard.clickedAt = Date.now();
+        addTx.click();
+      }
+      return;
+    }
+
+    if (u.pathname === '/accounts' && action === 'transfer') {
+      var transfer = findButton('转账/还款');
+      if (transfer) {
+        actionGuard.clickedAt = Date.now();
+        transfer.click();
+      }
+      return;
+    }
+
+    if (u.pathname === '/accounts' && action === 'add') {
+      if (!actionGuard.dropdownOpened) {
+        var addAccount = findButton('新增账户');
+        if (addAccount) {
+          actionGuard.clickedAt = Date.now();
+          actionGuard.dropdownOpened = true;
+          addAccount.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+          addAccount.click();
+        }
+        return;
+      }
+      var menuItem = [].slice.call(document.querySelectorAll('[role="menuitem"]')).find(function (item) {
+        return visible(item) && /普通账户/.test(item.textContent || '');
+      });
+      if (menuItem) {
+        actionGuard.clickedAt = Date.now();
+        menuItem.click();
+        setTimeout(clearActionQuery, 300);
+      }
+    }
+  }
+
+  /* ---------- 流水页标题区与概况 ---------- */
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function layoutTransactionHeader() {
+    if (!isMobile() || location.pathname !== '/transactions') return;
+    var h1 = [].slice.call(document.querySelectorAll('h1')).find(function (h) { return h.textContent.trim() === '流水账'; });
+    if (!h1) return;
+    var header = h1.parentElement && h1.parentElement.parentElement;
+    if (!header) return;
+    header.classList.add('lp-tx-head');
+    var actions = header.lastElementChild;
+    if (actions && actions !== h1.parentElement) actions.classList.add('lp-tx-actions');
+    var summary = header.querySelector('p');
+    if (!summary) return;
+    summary.classList.add('lp-tx-summary');
+    if (summary.dataset.lpSumDone === '1') return;
+    var raw = (summary.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return;
+    var incomeAt = raw.indexOf('收入 ');
+    var expenseAt = raw.indexOf('· 支出 ');
+    var searchAt = raw.indexOf('· 搜索');
+    var line1End = incomeAt >= 0 ? incomeAt : raw.length;
+    if (searchAt >= 0 && searchAt < line1End) line1End = searchAt;
+    var l1 = raw.slice(0, line1End).trim();
+    var l2 = searchAt >= 0 && searchAt < (incomeAt >= 0 ? incomeAt : raw.length)
+      ? raw.slice(searchAt, incomeAt >= 0 ? incomeAt : raw.length).trim() : '';
+    var l3 = incomeAt >= 0 ? raw.slice(incomeAt, expenseAt >= 0 ? expenseAt : raw.length).trim() : '';
+    var l4 = expenseAt >= 0 ? raw.slice(expenseAt).replace(/^·\s*/, '').trim() : '';
+    summary.dataset.lpSumDone = '1';
+    summary.innerHTML =
+      '<span class="lp-sum-line">' + esc(l1) + '</span>' +
+      (l2 ? '<span class="lp-sum-line">' + esc(l2) + '</span>' : '') +
+      (l3 ? '<span class="lp-sum-line" style="color:#15803d">' + esc(l3) + '</span>' : '') +
+      (l4 ? '<span class="lp-sum-line" style="color:#dc2626">' + esc(l4) + '</span>' : '');
   }
 
   /* ---------- 设置页卡片排序 ---------- */
@@ -151,45 +308,160 @@
     saveOrder(cardsIn(box).map(cardKey).filter(Boolean));
   }
 
-  function refreshButtons(box) {
-    var cards = cardsIn(box);
-    cards.forEach(function (card, i) {
-      var up = card.querySelector('.lp-mobile-order [data-dir="-1"]');
-      var down = card.querySelector('.lp-mobile-order [data-dir="1"]');
-      if (up) up.disabled = i === 0;
-      if (down) down.disabled = i === cards.length - 1;
+  var HIDDEN_KEY = 'ledgerpro:settings-hidden-v1';
+  var setEditCard = null;
+  var setEditBox = null;
+
+  function readHidden() {
+    try {
+      var a = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
+      return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string' && x; }) : [];
+    } catch (e) { return []; }
+  }
+  function writeHidden(a) {
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(a)); } catch (e) {}
+  }
+  function applyHidden(box) {
+    if (!box) return;
+    var hidden = readHidden();
+    cardsIn(box).forEach(function (card) {
+      var key = cardKey(card);
+      card.classList.toggle('lp-set-hidden', !!key && hidden.indexOf(key) >= 0);
+    });
+    var old = box.querySelector('.lp-settings-restore');
+    if (old) old.remove();
+    if (!hidden.length) return;
+    var bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = 'lp-settings-restore';
+    bar.innerHTML = '<span>已隐藏 <b>' + hidden.length + '</b> 个设置卡片</span><span>恢复显示</span>';
+    bar.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      writeHidden([]);
+      applyHidden(box);
+    });
+    box.insertBefore(bar, box.firstElementChild);
+  }
+  function ensureEditBar() {
+    var bar = document.getElementById('lp-set-editbar');
+    if (bar) return bar;
+    bar = document.createElement('div');
+    bar.id = 'lp-set-editbar';
+    bar.className = 'lp-set-editbar';
+    bar.innerHTML = '<span class="lp-set-edit-name">调整卡片</span>' +
+      '<button type="button" data-act="up">↑ 上移</button>' +
+      '<button type="button" data-act="down">↓ 下移</button>' +
+      '<button type="button" data-act="hide">隐藏</button>' +
+      '<button type="button" data-act="done">完成</button>';
+    bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    bar.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'done') { exitSetEdit(); return; }
+      if (!setEditCard || !setEditBox) return;
+      if (act === 'hide') {
+        var key = cardKey(setEditCard);
+        if (key) {
+          var arr = readHidden();
+          if (arr.indexOf(key) < 0) arr.push(key);
+          writeHidden(arr);
+        }
+        exitSetEdit();
+        applyHidden(setEditBox);
+        return;
+      }
+      var dir = act === 'up' ? -1 : 1;
+      var sibling = dir < 0 ? setEditCard.previousElementSibling : setEditCard.nextElementSibling;
+      while (sibling && !(sibling.classList && sibling.classList.contains('lp-acc-card'))) {
+        sibling = dir < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
+      }
+      if (!sibling || sibling.classList.contains('lp-set-hidden')) return;
+      if (dir < 0) setEditBox.insertBefore(setEditCard, sibling);
+      else setEditBox.insertBefore(sibling, setEditCard);
+      saveBoxOrder(setEditBox);
+      refreshEditButtons();
+    });
+    document.body.appendChild(bar);
+    return bar;
+  }
+  function refreshEditButtons() {
+    var bar = document.getElementById('lp-set-editbar');
+    if (!bar || !setEditCard) return;
+    var cards = [].slice.call(setEditCard.parentElement.children).filter(function (c) {
+      return c.classList && c.classList.contains('lp-acc-card') && !c.classList.contains('lp-set-hidden');
+    });
+    var i = cards.indexOf(setEditCard);
+    var up = bar.querySelector('[data-act="up"]');
+    var down = bar.querySelector('[data-act="down"]');
+    if (up) up.disabled = i <= 0;
+    if (down) down.disabled = i < 0 || i >= cards.length - 1;
+  }
+  function exitSetEdit() {
+    if (setEditCard) setEditCard.classList.remove('lp-set-editing');
+    setEditCard = null;
+    setEditBox = null;
+    var bar = document.getElementById('lp-set-editbar');
+    if (bar) bar.classList.remove('show');
+  }
+  function openSetEdit(card, box) {
+    exitSetEdit();
+    setEditCard = card;
+    setEditBox = box;
+    card.classList.add('lp-set-editing');
+    var bar = ensureEditBar();
+    var name = bar.querySelector('.lp-set-edit-name');
+    if (name) name.textContent = cardKey(card) || '调整卡片';
+    bar.classList.add('show');
+    refreshEditButtons();
+  }
+  function bindLongPress(box) {
+    cardsIn(box).forEach(function (card) {
+      var head = card.querySelector('.lp-acc-head') || card.firstElementChild;
+      if (!head || head.dataset.lpLongBound === '1') return;
+      head.dataset.lpLongBound = '1';
+      var timer = 0;
+      var sx = 0, sy = 0;
+      var fired = false;
+      function clear() {
+        if (timer) clearTimeout(timer);
+        timer = 0;
+      }
+      head.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest && e.target.closest('button,a,input,label,select,textarea')) return;
+        sx = e.clientX; sy = e.clientY; fired = false;
+        clear();
+        timer = setTimeout(function () {
+          timer = 0;
+          fired = true;
+          card.dataset.lpSuppressClick = '1';
+          openSetEdit(card, box);
+          try { if (navigator.vibrate) navigator.vibrate(18); } catch (err) { /* 忽略 */ }
+        }, 480);
+      });
+      head.addEventListener('pointermove', function (e) {
+        if (!timer) return;
+        if (Math.abs(e.clientX - sx) > 12 || Math.abs(e.clientY - sy) > 12) clear();
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        head.addEventListener(ev, function () { clear(); });
+      });
+      head.addEventListener('contextmenu', function (e) {
+        if (fired || card.classList.contains('lp-set-editing')) e.preventDefault();
+      });
     });
   }
 
-  function addOrderControls(box) {
-    cardsIn(box).forEach(function (card) {
-      var head = card.querySelector('.lp-acc-head') || card.firstElementChild;
-      if (!head) return;
-      if (head.querySelector('.lp-mobile-order')) return;
-      var ctl = document.createElement('div');
-      ctl.className = 'lp-mobile-order';
-      ctl.innerHTML = '<button type="button" data-dir="-1" aria-label="上移" title="上移">▲</button>' +
-                      '<button type="button" data-dir="1" aria-label="下移" title="下移">▼</button>';
-      ctl.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-      ctl.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var btn = e.target.closest('button[data-dir]');
-        if (!btn) return;
-        var dir = Number(btn.getAttribute('data-dir'));
-        var sibling = dir < 0 ? card.previousElementSibling : card.nextElementSibling;
-        while (sibling && !(sibling.classList && sibling.classList.contains('lp-acc-card'))) {
-          sibling = dir < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
-        }
-        if (!sibling) return;
-        if (dir < 0) box.insertBefore(card, sibling);
-        else box.insertBefore(sibling, card);
-        saveBoxOrder(box);
-        refreshButtons(box);
-      });
-      head.appendChild(ctl);
-    });
-  }
+  document.addEventListener('click', function (e) {
+    var card = e.target.closest && e.target.closest('.lp-acc-card');
+    if (card && card.dataset.lpSuppressClick === '1') {
+      e.preventDefault();
+      e.stopPropagation();
+      card.dataset.lpSuppressClick = '0';
+    }
+  }, true);
 
   function simplifySettings() {
     var box = settingsBox();
@@ -207,19 +479,25 @@
         }
       });
     });
-    addOrderControls(box);
     applyOrder(box);
-    refreshButtons(box);
+    applyHidden(box);
+    bindLongPress(box);
   }
 
   function tick() {
     ensureStyle();
     compactTransactionFilters();
+    layoutTransactionHeader();
     enhanceAddSheet();
+    handleRouteAction();
     if (isMobile()) simplifySettings();
-    else [].slice.call(document.querySelectorAll('.lp-mobile-order')).forEach(function (n) {
-      if (n.parentNode) n.parentNode.removeChild(n);
-    });
+    else {
+      exitSetEdit();
+      [].slice.call(document.querySelectorAll('.lp-mobile-order')).forEach(function (n) {
+        if (n.parentNode) n.parentNode.removeChild(n);
+      });
+    }
+    if (location.pathname !== '/settings') exitSetEdit();
   }
 
   var scheduled = false;

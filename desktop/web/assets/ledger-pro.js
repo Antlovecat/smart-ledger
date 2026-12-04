@@ -86,7 +86,7 @@
     const h = loadHistory();
     const d = today();
     const idx = h.findIndex((x) => x.d === d);
-    const point = { d, total: +p.total.toFixed(2), pnl: +p.pnl.toFixed(2), avail: +p.avail.toFixed(2), mv: +p.mv.toFixed(2), alt: altTotals().value || altTotals().cost ? 1 : 0 };
+    const point = { d, total: +p.total.toFixed(2), pnl: +p.pnl.toFixed(2), avail: +p.avail.toFixed(2), mv: +p.mv.toFixed(2) };
     if (idx >= 0) h[idx] = point; else h.push(point);
     h.sort((a, b) => a.d.localeCompare(b.d));
     saveHistory(h);
@@ -119,11 +119,9 @@
   async function getIndex(key) {
     if (indexCache[key]) return indexCache[key];
     try {
-      const r = key === 'fut' || key === 'metal'
-        ? (window.ledgerPro && window.ledgerPro.altHistory ? await window.ledgerPro.altHistory(key) : null)
-        : await window.ledgerPro.indexHistory(key);
-      if (r && r.ok && r.points) {
-        indexCache[key] = r.points.map((p) => ({ d: p.date || p.d, v: p.close != null ? p.close : p.v }));
+      const r = await window.ledgerPro.indexHistory(key);
+      if (r && r.ok) {
+        indexCache[key] = r.points.map((p) => ({ d: p.date, v: p.close }));
         return indexCache[key];
       }
     } catch (e) { /* 忽略 */ }
@@ -197,7 +195,7 @@
   // ---------- 面板 ----------
   let panel = null;
   let chartState = {
-    range: 90, sse: true, spx: false, fut: false, metal: false
+    range: 90, sse: true, spx: false
   };
   // 成本线（可用资金 + 持仓成本）与市值线（可用资金 + 持仓市值）同时画在图上
   const costVal = (p) => Number(p.total) || 0;
@@ -221,8 +219,6 @@
         <div class="lp-head-actions">
           <div class="lp-toggle" data-k="sse">上证指数</div>
           <div class="lp-toggle" data-k="spx">标普500</div>
-          <div class="lp-toggle" data-k="fut">期货</div>
-          <div class="lp-toggle" data-k="metal">贵金属</div>
           <div class="lp-range">
             <button data-r="30">30天</button><button data-r="90" class="on">90天</button><button data-r="365">1年</button><button data-r="0">全部</button>
           </div>
@@ -238,37 +234,29 @@
         <span><i class="dot mv"></i>投资总额（市值）</span>
         <span><i class="dot sse"></i>上证指数(归一)</span>
         <span><i class="dot spx"></i>标普500(归一)</span>
-        <span><i class="dot fut"></i>期货综合(归一)</span>
-        <span><i class="dot metal"></i>贵金属综合(归一)</span>
         <span class="lp-spacer"></span>
         <span class="lp-kpi">总额(成本) <b class="kpi-cost">--</b></span>
         <span class="lp-kpi">总额(市值) <b class="kpi-mv">--</b></span>
         <span class="lp-kpi">浮动盈亏 <b class="kpi-pnl">--</b></span>
         <span class="lp-kpi">可用资金 <b class="kpi-avail">--</b></span>
       </div>
-      <div class="lp-detail-head">
-        <button type="button" class="lp-detail-toggle">持仓与资金明细 <span class="lp-detail-arrow">▾</span></button>
+      <div class="lp-cost">
+        <div class="lp-cash-head">
+          <span>持仓成本（数量 / 平均成本价，改完即重算投资总额）</span>
+          <button class="lp-cost-save">保存持仓成本</button>
+        </div>
+        <div class="lp-cost-list"></div>
       </div>
-      <div class="lp-detail-body" style="display:none">
-        <div class="lp-cost">
-          <div class="lp-cash-head">
-            <span>持仓成本（数量 / 平均成本价，改完即重算投资总额）</span>
-            <button class="lp-cost-save">保存持仓成本</button>
-          </div>
-          <div class="lp-cost-list"></div>
+      <div class="lp-cash">
+        <div class="lp-cash-head">
+          <span>可用资金（每天录入，计入投资总额）</span>
+          <button class="lp-cash-save">保存今日可用资金</button>
         </div>
-        <div class="lp-cash">
-          <div class="lp-cash-head">
-            <span>可用资金（每天录入，计入投资总额）</span>
-            <button class="lp-cash-save">保存今日可用资金</button>
-          </div>
-          <div class="lp-cash-list"></div>
-        </div>
+        <div class="lp-cash-list"></div>
       </div>`;
 
     // 事件
     wrap.querySelectorAll('.lp-toggle').forEach((b) => {
-      b.classList.toggle('on', !!chartState[b.dataset.k]);
       b.addEventListener('click', () => {
         const k = b.dataset.k;
         chartState[k] = !chartState[k];
@@ -283,13 +271,6 @@
         chartState.range = Number(b.dataset.r);
         drawChart(wrap);
       });
-    });
-    wrap.querySelector('.lp-detail-toggle').addEventListener('click', () => {
-      const body = wrap.querySelector('.lp-detail-body');
-      const arrow = wrap.querySelector('.lp-detail-arrow');
-      const open = body.style.display !== 'none';
-      body.style.display = open ? 'none' : '';
-      arrow.textContent = open ? '▾' : '▴';
     });
     const canvas = wrap.querySelector('.lp-canvas');
     canvas.addEventListener('mousemove', (ev) => onHover(wrap, ev));
@@ -432,23 +413,6 @@
       out = h.filter((x) => x.d >= fs);
       if (out.length < 2 && h.length >= 2) out = h.slice(-2);
     }
-    const alt = altTotals();
-    if ((alt.value || alt.cost) && out.length) {
-      let marked = false;
-      out = out.map((x) => {
-        if (x.alt) return x;
-        marked = true;
-        return {
-          ...x,
-          total: x.total + alt.cost,
-          mv: (x.mv != null ? x.mv : x.total + x.pnl) + alt.value,
-          pnl: x.pnl + alt.pnl,
-          alt: 1,
-          est: x.est || 1
-        };
-      });
-      if (marked) out.__altMerged = 1;
-    }
     return out;
   }
 
@@ -501,25 +465,18 @@
     const lw = ctx.measureText(last).width;
     ctx.fillText(last, pad.l + w - lw, cssH - 8);
 
-    // 指数线（以区间首个可用点归一，跨缺失日期沿用上一个值，保证线条连贯）
+    // 指数线（以区间首个共同点归一，再按自身区间铺满图高）
     const drawIndex = async (key, color) => {
       const pts = await getIndex(key);
       if (!pts.length) return;
-      const valueAt = (d) => {
-        let v = null;
-        for (const p of pts) {
-          if (p.d <= d) v = p.v;
-          else break;
-        }
-        return v;
-      };
-      const base = valueAt(data[0].d);
+      const map = new Map(pts.map((p) => [p.d, p.v]));
+      const base = (() => {
+        for (const x of data) { if (map.has(x.d)) return map.get(x.d); }
+        return null;
+      })();
       if (!base) return;
-      const line = data.map((x) => {
-        const v = valueAt(x.d);
-        return v == null ? null : v / base * 100;
-      });
-      const vals = line.filter((v) => v != null);
+      const vals = [];
+      data.forEach((x) => { if (map.has(x.d)) vals.push(map.get(x.d) / base * 100); });
       if (!vals.length) return;
       let vmin = Math.min(...vals);
       let vmax = Math.max(...vals);
@@ -527,20 +484,19 @@
       const yIdx = (v) => pad.t + h - ((v - vmin) / (vmax - vmin)) * h;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.2;
-      ctx.setLineDash([]);
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
       let started = false;
-      line.forEach((v, i) => {
-        if (v == null) return;
-        const y = yIdx(v);
+      data.forEach((x, i) => {
+        if (!map.has(x.d)) { started = false; return; }
+        const y = yIdx(map.get(x.d) / base * 100);
         if (!started) { ctx.moveTo(xOf(i), y); started = true; } else ctx.lineTo(xOf(i), y);
       });
       ctx.stroke();
+      ctx.setLineDash([]);
     };
     if (chartState.sse) drawIndex('sse', '#f0a52a');
     if (chartState.spx) drawIndex('spx', '#7b61ff');
-    if (chartState.fut) drawIndex('fut', '#0ea5e9');
-    if (chartState.metal) drawIndex('metal', '#a855f7');
 
     // 两线之间的区域（成本线在上=浮亏，市值线在上=浮盈）
     ctx.beginPath();
@@ -643,7 +599,7 @@
       <div class="lp-full-head"><span>投资总额走势 · 放大视图</span>
         <div class="lp-full-actions">
           <div class="lp-full-range"><button data-r="30">30天</button><button data-r="90">90天</button><button data-r="365">1年</button><button data-r="0" class="on">全部</button></div>
-          <div class="lp-full-toggles"><button data-k="sse">上证指数</button><button data-k="spx">标普500</button><button data-k="fut">期货</button><button data-k="metal">贵金属</button></div>
+          <div class="lp-full-toggles"><button data-k="sse" class="on">上证指数</button><button data-k="spx">标普500</button></div>
           <button class="lp-full-close">关闭</button>
         </div></div>
       <div class="lp-full-chart"><canvas></canvas><div class="lp-tip"></div></div>
@@ -652,15 +608,10 @@
         <span><i class="dot mv"></i>投资总额（市值）</span>
         <span><i class="dot sse"></i>上证指数</span>
         <span><i class="dot spx"></i>标普500</span>
-        <span><i class="dot fut"></i>期货综合</span>
-        <span><i class="dot metal"></i>贵金属综合</span>
         <span class="lp-spacer"></span><span class="lp-note">两线之间的缺口就是浮动盈亏：市值线在成本线上方为浮盈</span>
       </div>
     </div>`;
     document.body.appendChild(mask);
-    mask.querySelectorAll('.lp-full-toggles button').forEach((b) => {
-      b.classList.toggle('on', !!chartState[b.dataset.k]);
-    });
     let frange = 0;
     const canvas = mask.querySelector('canvas');
     const tip = mask.querySelector('.lp-tip');
@@ -734,20 +685,7 @@
       if (panel && panel.parentNode) panel.remove();
       return;
     }
-    if (panel && panel.isConnected) {
-      applyCurveFlag(panel);
-      const d = readData();
-      const sig = (d.investments || []).map((i) => [i.id, i.type, i.quantity, i.costPrice, i.currentPrice, i.totalCost].join(':')).join('|') + '#' + (d.accounts || []).length;
-      if (panel._sig !== sig) {
-        panel._sig = sig;
-        renderCost(panel);
-        renderCash(panel);
-        const p = portfolio(d);
-        renderKpis(panel, p);
-        drawChart(panel);
-      }
-      return;
-    }
+    if (panel && panel.isConnected) return;
     const grid = Array.from(document.querySelectorAll('div.grid')).find(
       (g) => g.textContent.includes('持仓市值') && g.textContent.includes('累计投入')
     );
@@ -759,15 +697,6 @@
     renderCash(panel);
     renderCost(panel);
     drawChart(panel);
-    applyCurveFlag(panel);
-    panel._sig = (readData().investments || []).map((i) => [i.id, i.type, i.quantity, i.costPrice, i.currentPrice, i.totalCost].join(':')).join('|');
-  }
-
-  function applyCurveFlag(p) {
-    const off = localStorage.getItem('ledgerpro:hide-invest-curve') === '1';
-    const was = p.classList.contains('lp-curve-off');
-    p.classList.toggle('lp-curve-off', off);
-    if (was && !off) setTimeout(() => drawChart(p), 60);
   }
 
   seedFromSnapshots();
@@ -777,18 +706,5 @@
 
   setInterval(mount, 700);
   window.addEventListener('resize', () => { if (panel && panel.isConnected) drawChart(panel); });
-  const refreshAlt = () => {
-    if (!panel || !panel.isConnected) return;
-    const p = portfolio(readData());
-    upsertToday(p);
-    renderKpis(panel, p);
-    drawChart(panel);
-    const d = readData();
-    const sig = (d.investments || []).map((i) => [i.id, i.type, i.quantity, i.costPrice, i.currentPrice, i.totalCost].join(':')).join('|');
-    if (panel._sig !== sig) { panel._sig = sig; renderCost(panel); renderCash(panel); }
-  };
-  window.addEventListener('ledger:alt-ready', refreshAlt);
-  window.addEventListener('ledger:alt-changed', refreshAlt);
-  window.addEventListener('ledger:metals', refreshAlt);
 })();
 

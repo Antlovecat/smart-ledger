@@ -3,6 +3,8 @@
   var EYE_OFF = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a18.4 18.4 0 0 1-3.2 4.2"/><path d="M6.1 6.1C3.2 8 2 12 2 12s3.5 7 10 7a10 10 0 0 0 4.1-.9"/><circle cx="12" cy="12" r="2.6"/></svg>';
   var EYE_ON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>';
   var METRIC_KEY = 'ledgerpro:metric-hidden-v1';
+  var APP_DATA_KEY = '__miaoda___global____:__app_pac_all_data_v1';
+  var APP_DATA_SUFFIX = '__app_pac_all_data_v1';
   var METRICS = [
     { key: 'assets', label: '总资产' },
     { key: 'liabilities', label: '总负债' },
@@ -23,7 +25,8 @@
     '.lp-metric-cell-hidden{display:none!important;}',
     '.lp-metric-todo .py-6{padding:0!important;}',
     '.lp-metric-todo svg.lucide-calendar{display:none!important;}',
-    '.lp-metric-eye{position:absolute;top:7px;right:7px;z-index:5;display:flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:1px solid rgba(148,163,184,.25);border-radius:50%;background:rgba(255,255,255,.9);color:#7b8798;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.05);}',
+    '.lp-metric-eye{position:absolute;top:6px;right:6px;z-index:5;display:flex;align-items:center;justify-content:center;gap:3px;min-width:22px;height:20px;padding:0 5px;border:1px solid rgba(148,163,184,.28);border-radius:10px;background:rgba(255,255,255,.94);color:#7b8798;font-size:10px;line-height:18px;white-space:nowrap;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.05);-webkit-tap-highlight-color:transparent;}',
+    '.lp-metric-eye span{font-size:10px;}',
     '.lp-metric-eye:hover{background:#eef4ff;color:#2563eb;border-color:rgba(37,99,235,.3);}',
     '.lp-metric-restore{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border:1px solid rgba(148,163,184,.35);border-radius:999px;background:rgba(255,255,255,.82);color:#64748b;font-size:12px;cursor:pointer;}',
     '.lp-metric-restore:hover{background:#eef4ff;color:#2563eb;}',
@@ -45,13 +48,13 @@
     '.lp-account-card .lp-acct-actions button{height:20px!important;padding:0 5px!important;font-size:10px!important;}',
     '.lp-original-action{display:none!important;}',
     '.lp-winctl{position:absolute;top:5px;right:5px;z-index:6;display:flex;align-items:center;gap:2px;padding:1px;border-radius:8px;background:rgba(255,255,255,.72);}',
-    '.lp-winctl-btn{display:flex;align-items:center;justify-content:center;width:17px;height:17px;padding:0;border:0;border-radius:5px;background:transparent;color:#8a94a3;font-family:Segoe UI,Arial,sans-serif;font-size:13px;line-height:1;cursor:pointer;}',
+    '.lp-winctl-btn{display:flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:#8a94a3;font-family:Segoe UI,Arial,sans-serif;font-size:13px;line-height:1;cursor:pointer;}',
     '.lp-winctl-btn:hover{background:#eef2f7;color:#334155;}',
     '.lp-winctl-btn.lp-win-del:hover{background:#fee2e2;color:#dc2626;}',
     '.lp-winctl-btn svg{width:12px!important;height:12px!important;}',
     '.lp-collapsed-card{display:none!important;}',
     '.lp-fold-item-hidden{display:none!important;}',
-    '.lp-fold-strip-card{grid-column:1/-1!important;order:9999!important;justify-self:stretch!important;width:100%!important;margin-top:2px!important;}',
+    '.lp-fold-strip-card{grid-column:1/-1!important;order:-1!important;justify-self:stretch!important;width:100%!important;margin:0 0 4px!important;}',
     '.lp-fold-strip-row td{padding:0!important;border:0!important;background:transparent!important;}',
     '.lp-fold-strip{display:flex;align-items:center;gap:8px;width:100%;height:38px;padding:0 12px;border:1px dashed rgba(100,125,135,.55);border-radius:8px;background:rgba(255,255,255,.6);color:#52676f;text-align:left;cursor:pointer;box-shadow:none;}',
     '.lp-fold-strip:hover{background:rgba(255,255,255,.82);border-color:rgba(37,99,235,.42);}',
@@ -65,10 +68,23 @@
     '.lp-fold-strip-count{color:#2563eb;}',
     '.lp-fold-strip-names{flex:1 1 auto;min-width:0;font-size:11px;color:#64748b;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     '.lp-fold-strip-action{flex:0 0 auto;font-size:11px;font-weight:600;color:#475569;white-space:nowrap;}',
+    '.lp-fold-chip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:20px;margin-left:2px;padding:0 7px;border:1px solid rgba(37,99,235,.16);border-radius:999px;background:rgba(37,99,235,.08);color:#2563eb;font-size:10px;font-weight:600;line-height:18px;white-space:nowrap;cursor:pointer;vertical-align:middle;}',
+    '.lp-fold-chip b{font-weight:700;margin-left:1px;}',
+    '.lp-fold-chip:hover{background:rgba(37,99,235,.14);border-color:rgba(37,99,235,.28);}',
+    '.lp-account-mobile .lp-account-card .flex.items-start.justify-between{flex-wrap:wrap!important;padding-right:0!important;align-items:flex-start!important;}',
+    '.lp-account-mobile .lp-account-card .flex.items-start.justify-between>.flex.items-center{flex:1 1 100%!important;min-width:0!important;padding-right:64px!important;}',
+    '.lp-account-mobile .lp-account-card .flex.items-start.justify-between>.text-right{flex:0 0 100%!important;width:100%!important;text-align:left!important;margin-top:2px!important;}',
+    '.lp-account-mobile table.lp-account-list{table-layout:auto!important;min-width:0!important;}',
+    '.lp-account-mobile table.lp-account-list th:nth-child(4),.lp-account-mobile table.lp-account-list td:nth-child(4),.lp-account-mobile table.lp-account-list th:nth-child(5),.lp-account-mobile table.lp-account-list td:nth-child(5){display:none!important;}',
+    '.lp-account-mobile table.lp-account-list th:last-child,.lp-account-mobile table.lp-account-list td:last-child:not([colspan]){position:static!important;width:100px!important;min-width:96px!important;max-width:100px!important;white-space:normal!important;padding:5px!important;background:transparent!important;box-shadow:none!important;}',
+    '.lp-account-mobile table.lp-account-list td:last-child:not([colspan])>div{display:flex!important;flex-wrap:wrap!important;justify-content:flex-end!important;gap:2px!important;}',
+    '.lp-account-mobile table.lp-account-list td:last-child:not([colspan]) button{width:22px!important;height:22px!important;min-width:22px!important;padding:0!important;}',
+    '.lp-account-mobile table.lp-account-list td:last-child:not([colspan]) button svg{width:12px!important;height:12px!important;}',
     '.lp-amount-toggle{position:absolute;top:28px;right:7px;z-index:7;display:flex;align-items:center;justify-content:center;height:16px;padding:0 5px;border:1px solid rgba(37,99,235,.3);border-radius:4px;background:rgba(255,255,255,.95);color:#2563eb;font-size:10px;line-height:14px;cursor:pointer;}',
     '.lp-amount-toggle:hover{background:#eef4ff;}',
     '@media(max-width:1100px){.lp-account-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}',
-    '@media(max-width:760px){.lp-metric-grid{display:grid!important;grid-template-columns:1fr 1fr!important;}.lp-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}'
+    '@media(max-width:760px){.lp-metric-grid{display:grid!important;grid-template-columns:1fr 1fr!important;}.lp-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}',
+    '@media(max-width:640px){.lp-account-grid{grid-template-columns:1fr!important;}}'
   ].join('\n');
 
   function ensureStyle() {
@@ -83,6 +99,50 @@
   }
   function writeHidden(a) {
     try { localStorage.setItem(METRIC_KEY, JSON.stringify(a)); } catch (e) {}
+  }
+  function appDataKey() {
+    try {
+      if (localStorage.getItem(APP_DATA_KEY) !== null) return APP_DATA_KEY;
+      var keys = Object.keys(localStorage);
+      for (var i = 0; i < keys.length; i++) if (keys[i].slice(-APP_DATA_SUFFIX.length) === APP_DATA_SUFFIX) return keys[i];
+    } catch (e) {}
+    return APP_DATA_KEY;
+  }
+  function readAppData() {
+    try { return JSON.parse(localStorage.getItem(appDataKey()) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function writeAppData(d) {
+    try { localStorage.setItem(appDataKey(), JSON.stringify(d)); return true; } catch (e) { return false; }
+  }
+  function cardAccountName(card) {
+    var n = card.querySelector('.font-semibold.text-foreground.truncate,.font-semibold.truncate,.min-w-0 .font-semibold');
+    return n ? (n.innerText || '').trim() : '';
+  }
+  function cardAmountMasked(card) {
+    var val = card.querySelector('.text-right > .text-lg,.text-lg.font-bold');
+    if (val) return (val.innerText || '').replace(/\s+/g, '').indexOf('****') >= 0;
+    return (card.innerText || '').indexOf('****') >= 0;
+  }
+  // 关闭/切到后台时，把当前每张账户卡「金额是否可见」写回账户数据。
+  // 这样用户解锁查看后重启仍保持显示；重新隐藏后重启仍保持隐藏。
+  function syncAccountVisibility() {
+    if (location.pathname !== '/accounts') return;
+    var d = readAppData();
+    if (!d || !Array.isArray(d.accounts) || !d.accounts.length) return;
+    var cards = [].slice.call(document.querySelectorAll('.lp-account-card'));
+    if (!cards.length) return;
+    var changed = false;
+    cards.forEach(function (card) {
+      var name = cardAccountName(card);
+      if (!name) return;
+      var matches = d.accounts.filter(function (a) { return (a.name || '').trim() === name; });
+      if (!matches.length) return;
+      var hidden = cardAmountMasked(card);
+      matches.forEach(function (a) {
+        if (a.isHidden !== hidden) { a.isHidden = hidden; changed = true; }
+      });
+    });
+    if (changed) writeAppData(d);
   }
   function metricGrid() {
     var leaf = [].slice.call(document.querySelectorAll('*')).find(function (e) { return e.children.length === 0 && e.textContent.trim() === '总资产'; });
@@ -136,7 +196,7 @@
         eye.className = 'lp-metric-eye';
         eye.title = '隐藏指标卡';
         eye.setAttribute('aria-label', eye.title);
-        eye.innerHTML = EYE_OFF;
+        eye.innerHTML = EYE_OFF + '<span>隐藏</span>';
         eye.addEventListener('mousedown', function (e) { e.stopPropagation(); });
         eye.addEventListener('click', function (e) {
           e.preventDefault(); e.stopPropagation();
@@ -199,6 +259,7 @@
       var src = lockSrc ? card.querySelector('button[title="解锁查看"]') : card.querySelector('button[title="重新加锁"]');
       if (src) src.click();
       setTimeout(mount, 250);
+      setTimeout(syncAccountVisibility, 1200);
     });
     card.appendChild(btn);
   }
@@ -254,6 +315,7 @@
       var src = liveHideSource(card);
       if (src) src.click();
       setTimeout(mount, 220);
+      setTimeout(syncAccountVisibility, 900);
     });
 
     var bDel = document.createElement('button');
@@ -310,6 +372,47 @@
     if (c) c.textContent = String(count);
     if (n) n.textContent = names.join('、');
   }
+  function groupHeaderOf(group, kind) {
+    var holder = kind === 'list' ? (group.closest('table') ? group.closest('table').parentElement : null) : group.parentElement;
+    if (!holder) return null;
+    var header = holder.querySelector('button');
+    return header && header.querySelector('h2') ? header : null;
+  }
+  function createFoldChip(kind, group) {
+    var chip = document.createElement('span');
+    chip.className = 'lp-fold-chip';
+    chip.dataset.kind = kind;
+    chip.innerHTML = '已折叠 <b></b>';
+    chip.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    chip.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var g = chip._lpGroup || group;
+      var targets = kind === 'list'
+        ? [].slice.call(g.querySelectorAll('tr.lp-fold-item-hidden')).map(function (tr) { return tr.querySelector('.lp-collapsed-card'); }).filter(Boolean)
+        : [].slice.call(g.children).filter(function (c) { return c.classList.contains('lp-fold-item-hidden'); });
+      targets.forEach(function (t) { t.click(); });
+      setTimeout(compactCollapsed, 220);
+    });
+    return chip;
+  }
+  function ensureFoldChip(group, kind, header) {
+    var chip = header.querySelector('.lp-fold-chip');
+    if (!chip) {
+      chip = createFoldChip(kind, group);
+      var titleWrap = header.querySelector('h2').parentElement;
+      var left = titleWrap && titleWrap.parentElement;
+      if (left) left.insertBefore(chip, titleWrap.nextSibling);
+    }
+    chip.dataset.kind = kind;
+    chip._lpGroup = group;
+    return chip;
+  }
+  function updateFoldChip(chip, count, names) {
+    var b = chip.querySelector('b');
+    if (b) b.textContent = String(count);
+    chip.title = '点击展开已折叠账户：' + names.join('、');
+    chip.setAttribute('aria-label', chip.title);
+  }
   function compactCollapsed() {
     [].slice.call(document.querySelectorAll('td.lp-account-grid')).forEach(function (td) { td.classList.remove('lp-account-grid'); });
     var groups = [];
@@ -317,6 +420,8 @@
       var group = kind === 'list' ? item.closest('tbody') : item.parentElement;
       if (!group) return null;
       if (kind === 'card' && !group.classList.contains('lp-account-grid')) return null;
+      if (kind === 'card' && group.classList.contains('max-h-0')) return null;
+      if (kind === 'list' && group.closest('.max-h-0')) return null;
       var g = groups.find(function (x) { return x.group === group && x.kind === kind; });
       if (!g) {
         g = { group: group, kind: kind, items: [] };
@@ -355,6 +460,49 @@
       });
       var names = g.items.map(foldedName).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
       var count = g.items.length;
+      var total = g.kind === 'card'
+        ? g.group.querySelectorAll('.lp-account-card,button[title="点击展开"],button[title="展开账户"]').length
+        : g.group.querySelectorAll('tr:not(.lp-fold-strip-row)').length;
+      if (total <= 1) {
+        var groupExpanded = g.kind === 'card'
+          ? !g.group.classList.contains('max-h-0')
+          : !(g.group.closest && g.group.closest('.max-h-0'));
+        // 单账户分组不需要「账户级折叠」；分组展开时直接把唯一的
+        // 账户卡片恢复出来，避免展开后只看到空白或一条“点击展开”。
+        g.items.forEach(function (item) {
+          var foldedBtn = item.tagName === 'BUTTON'
+            ? item
+            : (item.querySelector ? item.querySelector('button[title="点击展开"],button[title="展开账户"]') : null);
+          if (groupExpanded && foldedBtn && !foldedBtn.dataset.lpAutoExpanded) {
+            foldedBtn.dataset.lpAutoExpanded = '1';
+            setTimeout(function () { foldedBtn.click(); }, 60);
+          }
+          item.classList.remove('lp-fold-item-hidden');
+          item.classList.remove('lp-collapsed-card');
+          if (foldedBtn) {
+            foldedBtn.classList.remove('lp-fold-item-hidden');
+            foldedBtn.classList.remove('lp-collapsed-card');
+          }
+        });
+        var oneChip = groupHeaderOf(g.group, g.kind);
+        if (oneChip) {
+          var oldChip = oneChip.querySelector('.lp-fold-chip');
+          if (oldChip) oldChip.remove();
+        }
+        [].slice.call(g.group.children).forEach(function (c) {
+          if (c.classList.contains('lp-fold-strip-card') || c.classList.contains('lp-fold-strip-row')) c.remove();
+        });
+        return;
+      }
+      var header = groupHeaderOf(g.group, g.kind);
+      if (header) {
+        var chip = ensureFoldChip(g.group, g.kind, header);
+        updateFoldChip(chip, count, names);
+        [].slice.call(g.group.children).forEach(function (c) {
+          if (c.classList.contains('lp-fold-strip-card') || c.classList.contains('lp-fold-strip-row')) c.remove();
+        });
+        return;
+      }
       var strip = null;
       if (g.kind === 'card') {
         strip = [].slice.call(g.group.children).find(function (c) { return c.classList.contains('lp-fold-strip-card'); });
@@ -379,6 +527,10 @@
         updateFoldStrip(strip.querySelector('.lp-fold-strip'), count, names);
       }
     });
+    [].slice.call(document.querySelectorAll('.lp-fold-chip')).forEach(function (chip) {
+      var g = chip._lpGroup;
+      if (!g || !g.isConnected || !g.querySelector('.lp-fold-item-hidden')) chip.remove();
+    });
     [].slice.call(document.querySelectorAll('.lp-fold-strip-card')).forEach(function (s) {
       var grid = s.parentElement;
       if (!grid || !grid.classList.contains('lp-account-grid') || !grid.querySelector('.lp-fold-item-hidden')) s.remove();
@@ -397,31 +549,10 @@
         return c.classList.contains('lp-account-card') || (c.tagName === 'BUTTON' && (c.title === '点击展开' || c.title === '展开账户'));
       });
       if (!accounts.length) return;
-      var h2 = holder.querySelector('h2');
-      var groupName = h2 ? h2.textContent.trim() : '账户';
-      var names = accounts.map(foldedName).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
-      var strip = holder.querySelector('.lp-group-fold');
-      if (!strip) {
-        strip = document.createElement('button');
-        strip.type = 'button';
-        strip.className = 'lp-group-fold';
-        strip.innerHTML = '<span class="lp-fold-strip-icon">▾</span><span class="lp-group-fold-name"></span><span class="lp-group-fold-names"></span><span class="lp-group-fold-action">展开 ▾</span>';
-        strip.addEventListener('click', function (e) {
-          e.preventDefault(); e.stopPropagation();
-          var header = holder.querySelector('button');
-          if (header) header.click();
-          setTimeout(mount, 250);
-        });
-        grid.parentElement.insertBefore(strip, grid);
-      }
-      var nameEl = strip.querySelector('.lp-group-fold-name');
-      var namesEl = strip.querySelector('.lp-group-fold-names');
-      var sig = groupName + '|' + accounts.length + '|' + names.join('、');
-      if (strip.dataset.signature !== sig) {
-        strip.dataset.signature = sig;
-        nameEl.textContent = groupName + '账户已折叠 · ' + accounts.length + ' 个账户';
-        namesEl.textContent = names.join('、');
-      }
+      // 整个分组折叠后，分类标题本身仍可点击展开；
+      // 分类下方不再生成任何「已折叠 N 个账户」长条。
+      [].slice.call(holder.querySelectorAll('.lp-group-fold')).forEach(function (s) { s.remove(); });
+      return;
     });
     [].slice.call(document.querySelectorAll('.lp-group-fold')).forEach(function (s) {
       var grid = s.nextElementSibling;
@@ -445,9 +576,19 @@
       }
     });
   }
+  function markListTable() {
+    [].slice.call(document.querySelectorAll('table')).forEach(function (t) {
+      var ths = t.querySelectorAll('thead th');
+      if (!ths.length) return;
+      var text = [].slice.call(ths).map(function (th) { return th.textContent.trim(); });
+      if (text.indexOf('币种') >= 0 && text.indexOf('操作') >= 0) t.classList.add('lp-account-list');
+    });
+  }
   function mount() {
     if (location.pathname !== '/accounts') return;
     ensureStyle();
+    document.body.classList.toggle('lp-account-mobile', window.innerWidth <= 760);
+    markListTable();
     refreshMetricCells();
     [].slice.call(document.querySelectorAll('[draggable="true"]')).forEach(function (card) {
       if (card.querySelector('button[title="折叠账户"]')) ensureWindowControls(card);
@@ -457,5 +598,11 @@
     maskGroupTotals();
   }
   setInterval(mount, 500);
+  window.__lpSyncAccountVisibility = syncAccountVisibility;
+  window.addEventListener('beforeunload', syncAccountVisibility);
+  window.addEventListener('pagehide', syncAccountVisibility);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') syncAccountVisibility();
+  });
   mount();
 })();

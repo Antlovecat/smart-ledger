@@ -341,8 +341,8 @@
         '<div class="sub">电脑上打开「智能记账本」→ 点右下角「手机同步」，把那里的<b>地址</b>和<b>同步码</b>填到下面。手机和电脑要在同一个 WiFi。</div>' +
         '<label>电脑地址</label><input id="lpSyncHost" placeholder="例如 192.168.1.10:8899" autocapitalize="off" autocorrect="off" />' +
         '<label>同步码</label><input id="lpSyncToken" placeholder="电脑上显示的 6 位数字" inputmode="numeric" maxlength="12" />' +
-        '<div class="row"><button class="ghost" id="lpSyncTest">测试连接</button><button class="primary" id="lpSyncPush">上传本机记录</button></div>' +
-        '<div class="row"><button class="warn" id="lpSyncMerge">拉取电脑账本（合并）</button></div>' +
+        '<div class="row"><button class="ghost" id="lpSyncTest">测试连接</button><button class="primary" id="lpSyncSmart">智能同步</button></div>' +
+        '<div class="row"><button class="ghost" id="lpSyncPush">只上传手机新增</button><button class="ghost" id="lpSyncMerge">只导入电脑新增</button></div>' +
         '<div class="row"><button class="danger" id="lpSyncOver">覆盖本机（慎用）</button></div>' +
         '<div class="status" id="lpSyncStatus">未连接电脑</div>' +
         '</div>';
@@ -371,6 +371,60 @@
     return d.toLocaleString('zh-CN', { hour12: false });
   }
 
+  /* ---------- 双端数据比对：条数 / 最新日期 / 各自独有记录 ---------- */
+  function ledgerStats(d) {
+    var tx = (d && d.transactions) || [];
+    var ids = {};
+    var latest = '';
+    tx.forEach(function (t) {
+      if (!t || !t.id) return;
+      ids[t.id] = 1;
+      var s = String(t.updatedAt || t.createdAt || t.date || '');
+      if (s > latest) latest = s;
+    });
+    return { count: tx.length, ids: ids, latest: latest, accounts: ((d && d.accounts) || []).length };
+  }
+  function onlyIn(a, b) {
+    var out = [];
+    ((a && a.transactions) || []).forEach(function (t) {
+      if (t && t.id && !b.ids[t.id]) out.push(t);
+    });
+    return out;
+  }
+  function newerSide(ls, rs) {
+    if (ls.latest === rs.latest) return '两边数据一样新';
+    return ls.latest > rs.latest ? '手机端数据更新' : '电脑端数据更新';
+  }
+  function richerSide(ls, rs) {
+    if (ls.count === rs.count) return '两边条数相同';
+    return ls.count > rs.count ? '手机端数据更多' : '电脑端数据更多';
+  }
+  function askConfirm(mask, lines, okText, onOk) {
+    var status = mask.querySelector('#lpSyncStatus');
+    status.innerHTML = lines.map(function (l) { return '<div>' + l + '</div>'; }).join('') +
+      '<div class="row"><button class="ghost" id="lpConfirmNo">取消</button><button class="primary" id="lpConfirmYes">' + (okText || '确认同步') + '</button></div>';
+    status.querySelector('#lpConfirmNo').addEventListener('click', function () {
+      setStatus(mask, '已取消，两边数据都没有改动');
+    });
+    status.querySelector('#lpConfirmYes').addEventListener('click', function () {
+      status.innerHTML = '正在同步，请稍候…';
+      onOk();
+    });
+  }
+
+  /* 拉取电脑账本并按 id 合并；同一 id 取更新时间较新的版本 */
+  async function pullAndMerge(mask) {
+    var f = fields(mask);
+    var r = await call('lanPull', [f.host, f.token]);
+    if (!r || !r.ok) return { ok: false, error: (r && r.error) || '拉取失败' };
+    var remote;
+    try { remote = JSON.parse(r.data || '{}'); } catch (e) { return { ok: false, error: '电脑账本解析失败' }; }
+    var local = readData();
+    var merged = mergeLedgers(local, remote);
+    if (!writeData(merged)) return { ok: false, error: '本机空间不足，写入失败' };
+    return { ok: true, remote: remote, local: local };
+  }
+
   function bindSyncButtons(mask) {
     mask.querySelector('#lpSyncTest').addEventListener('click', async function () {
       var f = fields(mask);
@@ -378,34 +432,90 @@
       var r = await call('lanTest', [f.host, f.token]);
       if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '连接失败')); return; }
       savePeer(f.host, f.token);
-      setStatus(mask, '✅ 已连接<br>电脑账本 ' + r.transactions + ' 笔，数据时间 ' + fmtDate(r.updatedAt) + '<br>电脑待合并手机记录 ' + r.pendingCount + ' 笔');
+      var ls = ledgerStats(readData());
+      setStatus(mask, '✅ 已连接<br>手机端 ' + ls.count + ' 笔流水／' + ls.accounts + ' 个账户，最新 ' + (ls.latest || '—') +
+        '<br>电脑端 ' + r.transactions + ' 笔，数据时间 ' + fmtDate(r.updatedAt) +
+        '<br>电脑待导入手机记录 ' + r.pendingCount + ' 笔');
     });
 
+    /* 智能同步：先比对两边条数与新旧，只同步新增记录，确认后才写入 */
+    mask.querySelector('#lpSyncSmart').addEventListener('click', async function () {
+      var f = fields(mask);
+      setStatus(mask, '正在比对两边数据…');
+      var test = await call('lanTest', [f.host, f.token]);
+      if (!test || !test.ok) { setStatus(mask, '❌ ' + ((test && test.error) || '连接失败')); return; }
+      var r = await call('lanPull', [f.host, f.token]);
+      if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '拉取电脑账本失败')); return; }
+      savePeer(f.host, f.token);
+      var remote; try { remote = JSON.parse(r.data || '{}'); } catch (e) { setStatus(mask, '❌ 电脑账本解析失败'); return; }
+      var local = readData();
+      var ls = ledgerStats(local), rs = ledgerStats(remote);
+      var up = onlyIn(local, rs);      // 手机新增
+      var down = onlyIn(remote, ls);   // 电脑新增
+      var lines = [
+        '<b>比对结果</b>',
+        '手机端 ' + ls.count + ' 笔（最新 ' + (ls.latest || '—') + '）｜电脑端 ' + rs.count + ' 笔（最新 ' + (rs.latest || '—') + '）',
+        richerSide(ls, rs) + '，' + newerSide(ls, rs) + '，同步时以较新且较多的数据为准。',
+        up.length ? '本次手机端新增 <b>' + up.length + '</b> 条数据，是否将新数据导入电脑？' : '手机端没有新增数据。',
+        down.length ? '本次电脑端新增 <b>' + down.length + '</b> 条数据，确认后一并导入手机。' : '电脑端没有新增数据。'
+      ];
+      if (!up.length && !down.length) { setStatus(mask, '✅ 两边数据一致（' + ls.count + ' 笔），无需同步'); return; }
+      askConfirm(mask, lines, '确认同步', async function () {
+        var pushed = 0;
+        if (up.length) {
+          var pr = await call('lanPush', [f.host, f.token, JSON.stringify(up)]);
+          if (!pr || !pr.ok) { setStatus(mask, '❌ 上传新增记录失败：' + ((pr && pr.error) || '未知错误')); return; }
+          pushed = pr.added || up.length;
+        }
+        var res = await pullAndMerge(mask);
+        if (!res.ok) { setStatus(mask, '❌ ' + res.error); return; }
+        setStatus(mask, '✅ 同步完成：手机向电脑新增 ' + pushed + ' 条，电脑向手机新增 ' + down.length + ' 条，正在刷新…');
+        setTimeout(function () { location.reload(); }, 800);
+      });
+    });
+
+    /* 只上传手机新增：不动电脑已有记录 */
     mask.querySelector('#lpSyncPush').addEventListener('click', async function () {
       var f = fields(mask);
-      var d = readData();
-      var tx = d.transactions || [];
-      if (!tx.length) { setStatus(mask, '本机还没有记录可上传'); return; }
-      setStatus(mask, '正在上传 ' + tx.length + ' 笔记录…');
-      var r = await call('lanPush', [f.host, f.token, JSON.stringify(tx)]);
-      if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '上传失败')); return; }
-      savePeer(f.host, f.token);
-      setStatus(mask, '✅ 已上传 ' + tx.length + ' 笔，电脑新增 ' + r.added + ' 笔<br>现在到电脑上点「同步手机记录」，就能合入电脑账本。');
+      setStatus(mask, '正在比对手机新增…');
+      var r = await call('lanPull', [f.host, f.token]);
+      if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '拉取电脑账本失败')); return; }
+      var remote; try { remote = JSON.parse(r.data || '{}'); } catch (e) { setStatus(mask, '❌ 电脑账本解析失败'); return; }
+      var ls = ledgerStats(readData()), rs = ledgerStats(remote);
+      var up = onlyIn(readData(), rs);
+      if (!up.length) { setStatus(mask, '手机端没有新增记录（手机 ' + ls.count + ' 笔／电脑 ' + rs.count + ' 笔）'); return; }
+      askConfirm(mask, [
+        '手机端 ' + ls.count + ' 笔｜电脑端 ' + rs.count + ' 笔，' + newerSide(ls, rs),
+        '本次手机端新增 <b>' + up.length + '</b> 条数据，是否将新数据导入电脑？'
+      ], '导入电脑', async function () {
+        var pr = await call('lanPush', [f.host, f.token, JSON.stringify(up)]);
+        if (!pr || !pr.ok) { setStatus(mask, '❌ 上传失败：' + ((pr && pr.error) || '未知错误')); return; }
+        savePeer(f.host, f.token);
+        setStatus(mask, '✅ 已导入电脑 ' + (pr.added || up.length) + ' 笔新增记录（电脑原有数据未改动）<br>到电脑上点「同步手机记录」即可合入账本。');
+      });
     });
 
+    /* 只导入电脑新增：本机已有记录保留 */
     mask.querySelector('#lpSyncMerge').addEventListener('click', async function () {
       var f = fields(mask);
-      setStatus(mask, '正在拉取电脑账本…');
+      setStatus(mask, '正在比对电脑新增…');
       var r = await call('lanPull', [f.host, f.token]);
       if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '拉取失败')); return; }
-      savePeer(f.host, f.token);
-      var remote;
-      try { remote = JSON.parse(r.data || '{}'); } catch (e) { setStatus(mask, '❌ 电脑账本解析失败'); return; }
+      var remote; try { remote = JSON.parse(r.data || '{}'); } catch (e) { setStatus(mask, '❌ 电脑账本解析失败'); return; }
       var local = readData();
-      var merged = mergeLedgers(local, remote);
-      if (!writeData(merged)) { setStatus(mask, '❌ 本机空间不足，写入失败'); return; }
-      setStatus(mask, '✅ 已合并：电脑 ' + ((remote.transactions || []).length) + ' 笔 + 本机独有记录，正在刷新…');
-      setTimeout(function () { location.reload(); }, 600);
+      var ls = ledgerStats(local), rs = ledgerStats(remote);
+      var down = onlyIn(remote, ls);
+      if (!down.length) { setStatus(mask, '电脑端没有新增记录（手机 ' + ls.count + ' 笔／电脑 ' + rs.count + ' 笔）'); return; }
+      askConfirm(mask, [
+        '手机端 ' + ls.count + ' 笔｜电脑端 ' + rs.count + ' 笔，' + newerSide(ls, rs),
+        '本次电脑端新增 <b>' + down.length + '</b> 条数据，是否将新数据导入手机？'
+      ], '导入手机', async function () {
+        var res = await pullAndMerge(mask);
+        if (!res.ok) { setStatus(mask, '❌ ' + res.error); return; }
+        savePeer(f.host, f.token);
+        setStatus(mask, '✅ 已导入电脑新增 ' + down.length + ' 笔，手机原有记录保留，正在刷新…');
+        setTimeout(function () { location.reload(); }, 800);
+      });
     });
 
     mask.querySelector('#lpSyncOver').addEventListener('click', async function () {

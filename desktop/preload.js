@@ -50,6 +50,13 @@ contextBridge.exposeInMainWorld('ledgerPro', {
   ocr: (images) => ipcRenderer.invoke('ai:ocr', images),
   updates: {
     check: () => ipcRenderer.invoke('update:check'),
-    install: () => ipcRenderer.invoke('update:install')
+    install: () => ipcRenderer.invoke('update:install'),
+    onProgress: (cb) => {
+      if (typeof cb !== 'function') return () => {};
+      const listener = (_event, payload) => cb(payload);
+      ipcRenderer.on('update:progress', listener);
+      return () => ipcRenderer.removeListener('update:progress', listener);
+    },
+    openExternal: (url) => ipcRenderer.invoke('app:openExternal', url)
   }
 });

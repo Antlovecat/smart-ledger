@@ -3,6 +3,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
+const DEFAULT_FEED = 'https://github.com/Antlovecat/smart-ledger/releases/latest/download/latest.json';
+
 function versionParts(v) {
   return String(v || '0')
     .replace(/^v/i, '')
@@ -79,7 +81,78 @@ async function fetchBuffer(url) {
   throw lastError || new Error('网络请求失败');
 }
 
-function createUpdater({ app, log }) {
+function manualUrls(version, file) {
+  const v = String(version || '').replace(/^v/i, '');
+  const asset = encodeURIComponent(path.basename(String(file || '')));
+  return {
+    page: 'https://github.com/Antlovecat/smart-ledger/releases/tag/v' + encodeURIComponent(v),
+    direct: 'https://github.com/Antlovecat/smart-ledger/releases/download/v' + encodeURIComponent(v) + '/' + asset
+  };
+}
+
+function looksLikeInstaller(file) {
+  return /\.(exe|msi)$/i.test(String(file || ''));
+}
+
+async function downloadToFile(url, dest, expectedSize, expectedSha, emit) {
+  const candidates = [url];
+  if (/^https:\/\/github\.com\//i.test(url)) {
+    for (const mirror of GITHUB_MIRRORS) candidates.push(mirror + url);
+  }
+  const tmp = dest + '.part';
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      emit({ phase: 'downloading', received: 0, total: expectedSize || 0, percent: 0, url: candidate });
+      const res = await fetch(candidate, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(300000),
+        headers: { 'User-Agent': 'SmartLedger-Updater' }
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + res.statusText);
+      const total = Number(res.headers.get('content-length')) || Number(expectedSize) || 0;
+      const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+      if (!reader) throw new Error('当前运行时无法读取下载流');
+      const fd = fs.openSync(tmp, 'w');
+      let received = 0;
+      let lastTick = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = Buffer.from(value);
+          fs.writeSync(fd, chunk);
+          received += chunk.length;
+          const now = Date.now();
+          if (now - lastTick > 180 || (total && received >= total)) {
+            lastTick = now;
+            const percent = total ? Math.min(99, Math.floor((received / total) * 100)) : 0;
+            emit({ phase: 'downloading', received, total, percent, url: candidate });
+          }
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (expectedSize && received !== Number(expectedSize)) {
+        throw new Error('更新包大小不符：' + received + ' / ' + expectedSize);
+      }
+      if (expectedSha) {
+        emit({ phase: 'verifying', percent: 99 });
+        const actual = (await sha256(tmp)).toLowerCase();
+        if (actual !== String(expectedSha).toLowerCase()) throw new Error('更新包 SHA-256 校验失败');
+      }
+      fs.renameSync(tmp, dest);
+      emit({ phase: 'downloading', received, total: received, percent: 100, url: candidate });
+      return { size: received, url: candidate };
+    } catch (e) {
+      lastError = e;
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (err) { /* 忽略 */ }
+    }
+  }
+  throw lastError || new Error('下载更新包失败');
+}
+
+function createUpdater({ app, log, onProgress }) {
   const exeDir = path.dirname(app.getPath('exe'));
   const cacheDir = path.join(app.getPath('userData'), 'updates-cache');
   const candidates = [
@@ -88,6 +161,12 @@ function createUpdater({ app, log }) {
     path.join(__dirname, 'updates')
   ];
   let installing = false;
+
+  function emit(payload) {
+    try {
+      if (typeof onProgress === 'function') onProgress(payload);
+    } catch (e) { /* 忽略进度回调失败 */ }
+  }
 
   function writeLog(level, message) {
     try {
@@ -108,7 +187,7 @@ function createUpdater({ app, log }) {
         return { url: cfg.url.trim(), file };
       }
     }
-    return null;
+    return { url: DEFAULT_FEED, file: 'built-in' };
   }
 
   function localManifest() {
@@ -132,6 +211,9 @@ function createUpdater({ app, log }) {
         dir,
         size: fs.statSync(installer).size,
         sha256: String(manifest.sha256 || ''),
+        cached: true,
+        manualUrl: manualUrls(version, file).page,
+        directUrl: manualUrls(version, file).direct,
         source: 'local'
       });
     }
@@ -166,32 +248,23 @@ function createUpdater({ app, log }) {
     }
     const downloadUrl = installerUrl(feed.url, manifest);
     if (!downloadUrl) throw new Error('无法确定 GitHub 安装包下载地址');
+    if (!looksLikeInstaller(file)) throw new Error('更新清单中的安装包格式不正确');
 
     fs.mkdirSync(cacheDir, { recursive: true });
     const installer = path.join(cacheDir, file);
     const expected = String(manifest.sha256 || '').trim().toLowerCase();
-    let valid = false;
+    const expectedSize = Number(manifest.size) || 0;
+    let cached = false;
     if (fs.existsSync(installer) && expected) {
       try {
-        valid = (await sha256(installer)).toLowerCase() === expected;
+        const actualSize = fs.statSync(installer).size;
+        cached = (!expectedSize || actualSize === expectedSize)
+          && (await sha256(installer)).toLowerCase() === expected;
       } catch (e) {
-        valid = false;
+        cached = false;
       }
     }
-    if (!valid) {
-      writeLog('INFO', `下载 GitHub 更新包 version=${version} url=${downloadUrl}`);
-      const tmp = installer + '.part';
-      const body = await fetchBuffer(cacheBust(downloadUrl));
-      fs.writeFileSync(tmp, body);
-      if (expected) {
-        const actual = (await sha256(tmp)).toLowerCase();
-        if (actual !== expected) {
-          try { fs.unlinkSync(tmp); } catch (e) { /* 忽略 */ }
-          throw new Error('更新包 SHA-256 校验失败');
-        }
-      }
-      fs.renameSync(tmp, installer);
-    }
+    const links = manualUrls(version, file);
     return {
       available: true,
       currentVersion: app.getVersion(),
@@ -199,8 +272,12 @@ function createUpdater({ app, log }) {
       notes: String(manifest.notes || ''),
       file,
       dir: cacheDir,
-      size: fs.statSync(installer).size,
+      size: expectedSize,
       sha256: expected,
+      cached,
+      downloadUrl,
+      manualUrl: links.page,
+      directUrl: links.direct,
       source: 'github'
     };
   }
@@ -225,33 +302,103 @@ function createUpdater({ app, log }) {
     }
   }
 
+  function dirWritable(dir) {
+    try {
+      const probe = path.join(dir, '.sl-write-test-' + Date.now());
+      fs.writeFileSync(probe, 'ok');
+      fs.unlinkSync(probe);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function ensurePackage(info) {
+    fs.mkdirSync(info.dir, { recursive: true });
+    const installer = path.join(info.dir, info.file);
+    if (fs.existsSync(installer)) {
+      const sizeOk = !info.size || fs.statSync(installer).size === Number(info.size);
+      if (sizeOk && info.sha256) {
+        try {
+          if ((await sha256(installer)).toLowerCase() === String(info.sha256).toLowerCase()) {
+            emit({ phase: 'downloading', received: fs.statSync(installer).size, total: info.size || 0, percent: 100 });
+            return installer;
+          }
+        } catch (e) { /* 重新下载 */ }
+      }
+    }
+    if (!info.downloadUrl) throw new Error('缺少安装包下载地址');
+    writeLog('INFO', '开始下载更新包 version=' + info.version + ' url=' + info.downloadUrl);
+    const result = await downloadToFile(cacheBust(info.downloadUrl), installer, info.size, info.sha256, emit);
+    writeLog('INFO', '更新包下载完成 bytes=' + result.size + ' source=' + result.url);
+    return installer;
+  }
+
+  function buildInstallScript({ installer, oldExe, installDir, appPid, logFile }) {
+    const lines = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      '$log = ' + quotePs(logFile),
+      'function Write-UpdateLog($m) { try { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + " " + $m) -Encoding UTF8 } catch {} }',
+      'Write-UpdateLog "update start pid=' + appPid + ' installer=' + installer.replace(/"/g, '') + '"',
+      'Wait-Process -Id ' + appPid + ' -Timeout 40',
+      'Write-UpdateLog "old process exited"',
+      'Start-Sleep -Seconds 2',
+      '$args = @("/S")',
+      installDir ? ('$installDir = ' + quotePs(installDir) + '; $args += ("/D=" + $installDir)') : '$installDir = $null',
+      '$p = Start-Process -FilePath ' + quotePs(installer) + ' -ArgumentList $args -Wait -PassThru',
+      'Write-UpdateLog ("installer exit=" + $p.ExitCode)',
+      'Start-Sleep -Seconds 1',
+      '$target = ""',
+      'if ($installDir) { $cand = Join-Path $installDir "智能记账本.exe"; if (Test-Path -LiteralPath $cand) { $target = $cand } }',
+      'if (-not $target) {',
+      '  $keys = @("HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*","HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*","HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*")',
+      '  $item = Get-ItemProperty $keys | Where-Object { $_.DisplayName -like "智能记账本*" } | Sort-Object DisplayVersion -Descending | Select-Object -First 1',
+      '  if ($item) {',
+      '    $icon = [string]$item.DisplayIcon; if ($icon) { $target = ($icon -replace ",\\d+$", "").Trim().Trim([char]34) }',
+      '    if (-not $target -and $item.InstallLocation) { $cand = Join-Path $item.InstallLocation "智能记账本.exe"; if (Test-Path -LiteralPath $cand) { $target = $cand } }',
+      '  }',
+      '}',
+      'if (-not $target -or -not (Test-Path -LiteralPath $target)) { $target = ' + quotePs(oldExe) + ' }',
+      'Write-UpdateLog ("restart target=" + $target)',
+      'Start-Sleep -Seconds 1',
+      'Start-Process -FilePath $target',
+      'Write-UpdateLog "update script done"'
+    ];
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
   async function install() {
     if (installing) return { ok: false, error: '正在更新中' };
     const info = await check();
-    if (!info.available) return { ok: false, error: info.error || '当前已是最新版本' };
-    const installer = path.join(info.dir, info.file);
-    if (!fs.existsSync(installer)) return { ok: false, error: '更新包文件不存在' };
-    if (info.sha256) {
-      const actual = await sha256(installer);
-      if (actual.toLowerCase() !== info.sha256.toLowerCase()) {
-        return { ok: false, error: '更新包校验失败，请重新获取安装包' };
-      }
+    if (!info.available) {
+      return { ok: false, error: info.error || '当前已是最新版本', manualUrl: info.manualUrl || '', directUrl: info.directUrl || '' };
+    }
+    let installer;
+    try {
+      installer = await ensurePackage(info);
+    } catch (e) {
+      const msg = '下载更新包失败：' + (e && e.message ? e.message : e);
+      writeLog('ERROR', msg);
+      emit({ phase: 'error', error: msg });
+      return { ok: false, error: msg, manualUrl: info.manualUrl || '', directUrl: info.directUrl || '' };
     }
 
+    const oldExe = app.getPath('exe');
+    const installDir = dirWritable(exeDir) ? exeDir : '';
     const scriptPath = path.join(app.getPath('temp'), 'smart-ledger-update-' + Date.now() + '.ps1');
-    const appExe = app.getPath('exe');
-    const lines = [
-      "$ErrorActionPreference = 'Stop'",
-      'Start-Sleep -Seconds 2',
-      'Start-Process -FilePath ' + quotePs(installer) + " -ArgumentList '/S' -Wait",
-      'Start-Sleep -Seconds 2',
-      'Start-Process -FilePath ' + quotePs(appExe),
-      'Remove-Item -LiteralPath ' + quotePs(scriptPath) + ' -Force -ErrorAction SilentlyContinue'
-    ];
-    fs.writeFileSync(scriptPath, '\uFEFF' + lines.join('\r\n'), { encoding: 'utf8' });
+    const logFile = path.join(app.getPath('temp'), 'smart-ledger-update.log');
+    fs.writeFileSync(scriptPath, buildInstallScript({
+      installer,
+      oldExe,
+      installDir,
+      appPid: process.pid,
+      logFile
+    }), { encoding: 'utf8' });
 
     try {
       installing = true;
+      emit({ phase: 'installing', percent: 100 });
+      writeLog('INFO', '启动更新安装程序 installer=' + installer + ' installDir=' + (installDir || 'default'));
       const child = spawn('powershell.exe', [
         '-NoProfile',
         '-ExecutionPolicy', 'Bypass',
@@ -259,15 +406,17 @@ function createUpdater({ app, log }) {
         '-File', scriptPath
       ], { detached: true, stdio: 'ignore', windowsHide: true });
       child.unref();
-      setTimeout(() => app.exit(0), 500);
+      setTimeout(() => app.exit(0), 700);
       return { ok: true, version: info.version };
     } catch (e) {
       installing = false;
-      return { ok: false, error: '启动更新程序失败: ' + (e && e.message ? e.message : e) };
+      const msg = '启动更新程序失败: ' + (e && e.message ? e.message : e);
+      emit({ phase: 'error', error: msg });
+      return { ok: false, error: msg, manualUrl: info.manualUrl || '', directUrl: info.directUrl || '' };
     }
   }
 
   return { check, install };
 }
 
-module.exports = { createUpdater, compareVersion };
+module.exports = { createUpdater, compareVersion, downloadToFile };

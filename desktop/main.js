@@ -21,6 +21,7 @@ let lanSync = null;
 // 启动时由 preload 补回 localStorage。
 let snapshotPath = null;
 let snapshotCache = {};
+let finalizing = false;
 
 function loadSnapshot() {
   try {
@@ -48,7 +49,7 @@ function collectSnapshot() {
     if (!mainWindow || mainWindow.isDestroyed()) return resolve();
     mainWindow.webContents
       .executeJavaScript(
-        'window.appNative && window.appNative.getStorageSnapshot ? window.appNative.getStorageSnapshot() : {}',
+        'try{window.__lpSyncAccountVisibility&&window.__lpSyncAccountVisibility()}catch(e){}; window.appNative && window.appNative.getStorageSnapshot ? window.appNative.getStorageSnapshot() : {}',
         true
       )
       .then((snap) => {
@@ -675,6 +676,7 @@ function startStaticServer() {
 }
 
 function createWindow() {
+  finalizing = false;
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -730,6 +732,21 @@ function createWindow() {
     return { action: 'allow' };
   });
 
+  // 关闭窗口时窗口仍存在，此时先做一次终态入库，再真正销毁。
+  // 否则 window-all-closed → app.quit() 时窗口已销毁，collectSnapshot 直接跳过，
+  // 最后一次改动（如刚取消隐藏账户）只能依赖 3 秒定时快照，容易丢。
+  mainWindow.on('close', (e) => {
+    if (finalizing) return;
+    e.preventDefault();
+    finalizing = true;
+    writeLog('INFO', '窗口关闭前保存本地数据快照');
+    collectSnapshot()
+      .catch(() => {})
+      .then(() => {
+        try { mainWindow && mainWindow.destroy(); } catch (err) { /* 忽略 */ }
+      });
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -757,11 +774,27 @@ if (gotSingleLock) app.whenReady().then(async () => {
   snapshotCache = loadSnapshot();
   writeLog('INFO', `应用启动 version=${app.getVersion()} electron=${process.versions.electron} platform=${process.platform} logDir=${logDir}`);
 
-  const updater = createUpdater({ app, log: writeLog });
+  const updater = createUpdater({
+    app,
+    log: writeLog,
+    onProgress: (payload) => {
+      try {
+        BrowserWindow.getAllWindows().forEach((win) => {
+          if (!win.isDestroyed()) win.webContents.send('update:progress', payload);
+        });
+      } catch (e) { /* 忽略进度推送失败 */ }
+    }
+  });
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', async () => {
     await collectSnapshot();
     return updater.install();
+  });
+  ipcMain.handle('app:openExternal', (event, url) => {
+    const target = String(url || '').trim();
+    if (!/^https:\/\//i.test(target)) return { ok: false, error: '仅支持打开 https 链接' };
+    shell.openExternal(target).catch(() => {});
+    return { ok: true };
   });
 
   // 定时把 localStorage 快照落盘，避免异常退出时数据未落盘
