@@ -508,6 +508,81 @@ ipcMain.handle('pro:fund-nav', async (event, code) => {
   }
 });
 
+// ===== 个股 / 期货 / 贵金属 历史走势（投资页多标的曲线）=====
+const assetHistCache = new Map();
+
+async function fetchStockHistory(symbol) {
+  const sym = String(symbol || '').trim().toLowerCase();
+  if (!/^(sh|sz|bj)\d{6}$/.test(sym)) return { ok: false, error: '股票代码无效' };
+  const text = await httpGetText(
+    `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${sym}&scale=240&ma=no&datalen=300`,
+    'https://finance.sina.com.cn'
+  );
+  const arr = JSON.parse(text);
+  const points = (Array.isArray(arr) ? arr : [])
+    .map((x) => ({ date: x.day, close: Number(x.close) }))
+    .filter((p) => p.date && Number.isFinite(p.close) && p.close > 0);
+  return { ok: points.length > 0, symbol: sym, points, error: points.length ? undefined : '未获取到日线数据' };
+}
+
+async function fetchAssetHistory(kind, symbol) {
+  const key = kind + ':' + symbol;
+  const cached = assetHistCache.get(key);
+  if (cached && Date.now() - cached.at < 30 * 60 * 1000) return cached.payload;
+  let payload;
+  if (kind === 'stock') {
+    payload = await fetchStockHistory(symbol);
+  } else if (kind === 'index') {
+    // 指数兜底：东方财富不可用时用新浪日线
+    const sym = String(symbol || '').trim().toLowerCase();
+    let text;
+    let points = [];
+    if (sym === 'spx') {
+      text = await httpGetText(
+        'https://stock.finance.sina.com.cn/usstock/api/jsonp_v2.php/var%20_SPX=/US_MinKService.getDailyK?symbol=.INX',
+        'https://finance.sina.com.cn'
+      );
+      const m = text.match(/\(\s*(\[[\s\S]*?\])\s*\)/);
+      if (m) {
+        points = JSON.parse(m[1])
+          .map((x) => ({ date: x.d, close: Number(x.c || x.close) }))
+          .filter((p) => p.date && Number.isFinite(p.close) && p.close > 0);
+      }
+    } else {
+      text = await httpGetText(
+        'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=240&ma=no&datalen=500',
+        'https://finance.sina.com.cn'
+      );
+      const arr = JSON.parse(text);
+      points = (Array.isArray(arr) ? arr : [])
+        .map((x) => ({ date: x.day, close: Number(x.close) }))
+        .filter((p) => p.date && Number.isFinite(p.close) && p.close > 0);
+    }
+    payload = { ok: points.length > 0, symbol: sym, points, error: points.length ? undefined : '未获取到指数日线' };
+  } else if (kind === 'futures' || kind === 'metal') {
+    const sym = String(symbol || '').trim().toUpperCase();
+    if (!/^[A-Z]{1,3}\d{0,4}$/.test(sym)) return { ok: false, error: '合约代码无效' };
+    const daily = await fetchSinaDaily(sym, kind === 'metal');
+    const points = daily.slice(-800).map((p) => ({ date: p.date, close: p.close }));
+    payload = { ok: points.length > 0, symbol: sym, points, error: points.length ? undefined : '未获取到日线数据' };
+  } else {
+    return { ok: false, error: '不支持的行情类型' };
+  }
+  if (payload.ok) assetHistCache.set(key, { at: Date.now(), payload });
+  return payload;
+}
+
+ipcMain.handle('pro:asset-history', async (event, kind, symbol) => {
+  try {
+    return await fetchAssetHistory(kind, symbol);
+  } catch (e) {
+    writeLog('WARN', `历史行情获取失败 ${kind}:${symbol}: ${e && e.message ? e.message : e}`);
+    const cached = assetHistCache.get(kind + ':' + symbol);
+    if (cached) return Object.assign({}, cached.payload, { stale: true });
+    return { ok: false, error: e && e.message ? e.message : '网络不可用' };
+  }
+});
+
 // ===== 局域网同步桥接 =====
 ipcMain.handle('lan:info', () => (lanSync ? lanSync.info() : { ok: false }));
 ipcMain.handle('lan:seed', (event, data) => (lanSync ? lanSync.seed(data) : false));

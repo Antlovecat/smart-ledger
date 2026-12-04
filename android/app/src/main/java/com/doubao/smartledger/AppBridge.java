@@ -105,6 +105,8 @@ public class AppBridge {
                 return Remote.indexHistory(args.optString(0, "sse"));
             case "fundNav":
                 return Remote.fundNav(args.optString(0, ""));
+            case "assetHistory":
+                return Remote.assetHistory(args.optString(0, "stock"), args.optString(1, ""));
             case "metals":
                 return Remote.metals();
             case "futures":

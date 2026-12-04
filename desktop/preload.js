@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('ledgerPro', {
   metals: () => ipcRenderer.invoke('pro:metals'),
   futures: () => ipcRenderer.invoke('pro:futures'),
   fundNav: (code) => ipcRenderer.invoke('pro:fund-nav', code),
+  assetHistory: (kind, symbol) => ipcRenderer.invoke('pro:asset-history', kind, symbol),
   stt: (base64) => ipcRenderer.invoke('ai:stt', base64),
   ocr: (images) => ipcRenderer.invoke('ai:ocr', images),
   updates: {

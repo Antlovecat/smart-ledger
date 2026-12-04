@@ -379,6 +379,109 @@ public class Remote {
         }
     }
 
+    // ===== 个股 / 期货 / 贵金属 历史日线（投资页多标的收益曲线）=====
+    public static JSONObject assetHistory(String kind, String symbol) {
+        String k = kind == null ? "stock" : kind;
+        try {
+            JSONArray points = new JSONArray();
+            String used;
+            if ("stock".equals(k)) {
+                String sym = symbol == null ? "" : symbol.trim().toLowerCase(Locale.US);
+                if (!sym.matches("^(sh|sz|bj)\\d{6}$")) return error("股票代码无效");
+                used = sym;
+                String url = "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol="
+                        + sym + "&scale=240&ma=no&datalen=300";
+                String body = httpGet(url, "https://finance.sina.com.cn", 15000);
+                JSONArray arr = new JSONArray(body);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject x = arr.optJSONObject(i);
+                    if (x == null) continue;
+                    String day = x.optString("day", "");
+                    double close;
+                    try { close = Double.parseDouble(x.optString("close", "0")); } catch (Exception e) { continue; }
+                    if (day.isEmpty() || close <= 0) continue;
+                    JSONObject p = new JSONObject();
+                    p.put("date", day);
+                    p.put("close", close);
+                    points.put(p);
+                }
+            } else if ("index".equals(k)) {
+                String sym = symbol == null ? "sse" : symbol.trim().toLowerCase(Locale.US);
+                used = sym;
+                if ("spx".equals(sym)) {
+                    String body = httpGet("https://stock.finance.sina.com.cn/usstock/api/jsonp_v2.php/var%20_SPX=/US_MinKService.getDailyK?symbol=.INX", "https://finance.sina.com.cn", 15000);
+                    int s = body.indexOf('['), e = body.lastIndexOf(']');
+                    if (s >= 0 && e > s) {
+                        JSONArray arr = new JSONArray(body.substring(s, e + 1));
+                        for (int i = 0; i < arr.length(); i++) {
+                            JSONObject x = arr.optJSONObject(i);
+                            if (x == null) continue;
+                            String day = x.optString("d", "");
+                            double close;
+                            try { close = Double.parseDouble(x.optString("c", x.optString("close", "0"))); } catch (Exception ex) { continue; }
+                            if (day.isEmpty() || close <= 0) continue;
+                            JSONObject p = new JSONObject();
+                            p.put("date", day);
+                            p.put("close", close);
+                            points.put(p);
+                        }
+                    }
+                } else {
+                    String body = httpGet("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=240&ma=no&datalen=500", "https://finance.sina.com.cn", 15000);
+                    JSONArray arr = new JSONArray(body);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject x = arr.optJSONObject(i);
+                        if (x == null) continue;
+                        String day = x.optString("day", "");
+                        double close;
+                        try { close = Double.parseDouble(x.optString("close", "0")); } catch (Exception ex) { continue; }
+                        if (day.isEmpty() || close <= 0) continue;
+                        JSONObject p = new JSONObject();
+                        p.put("date", day);
+                        p.put("close", close);
+                        points.put(p);
+                    }
+                }
+            } else if ("futures".equals(k) || "metal".equals(k)) {
+                String sym = symbol == null ? "" : symbol.trim().toUpperCase(Locale.US);
+                if (!sym.matches("^[A-Z]{1,3}\\d{0,4}$")) return error("合约代码无效");
+                used = sym;
+                boolean global = "metal".equals(k);
+                String url = "https://stock.finance.sina.com.cn/futures/api/jsonp.php/var%20_" + sym + "=/"
+                        + (global ? "GlobalFuturesService.getGlobalFuturesDailyKLine" : "InnerFuturesNewService.getDailyKLine")
+                        + "?symbol=" + sym;
+                String body = httpGet(url, "https://finance.sina.com.cn", 15000);
+                int s = body.indexOf('['), e = body.lastIndexOf(']');
+                if (s >= 0 && e > s) {
+                    JSONArray arr = new JSONArray(body.substring(s, e + 1));
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject x = arr.optJSONObject(i);
+                        if (x == null) continue;
+                        String day = x.optString("d", x.optString("date", ""));
+                        double close;
+                        try { close = Double.parseDouble(x.optString("c", x.optString("close", "0"))); } catch (Exception ex) { continue; }
+                        if (day.isEmpty() || close <= 0) continue;
+                        JSONObject p = new JSONObject();
+                        p.put("date", day);
+                        p.put("close", close);
+                        points.put(p);
+                    }
+                }
+            } else {
+                return error("不支持的行情类型");
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", points.length() > 0);
+            out.put("kind", k);
+            out.put("symbol", used);
+            out.put("points", points);
+            if (points.length() == 0) out.put("error", "未获取到日线数据");
+            return out;
+        } catch (Exception e) {
+            return error("历史行情获取失败：" + msg(e));
+        }
+    }
+
     private static JSONObject error(String message) {
         JSONObject o = new JSONObject();
         try {

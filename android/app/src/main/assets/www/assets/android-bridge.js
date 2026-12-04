@@ -217,6 +217,7 @@
   window.ledgerPro = {
     indexHistory: function (key) { return call('indexHistory', [key]); },
     fundNav: function (code) { return call('fundNav', [code]); },
+    assetHistory: function (kind, symbol) { return call('assetHistory', [kind, symbol]); },
     metals: function () { return call('metals', []); },
     futures: function () { return call('futures', []); },
     stt: function (b64) { return call('stt', [b64]); },
