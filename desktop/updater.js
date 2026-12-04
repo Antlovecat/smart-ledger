@@ -343,9 +343,10 @@ function createUpdater({ app, log, onProgress }) {
       'Wait-Process -Id ' + appPid + ' -Timeout 40',
       'Write-UpdateLog "old process exited"',
       'Start-Sleep -Seconds 2',
-      '$args = @("/S")',
-      installDir ? ('$installDir = ' + quotePs(installDir) + '; $args += ("/D=" + $installDir)') : '$installDir = $null',
-      '$p = Start-Process -FilePath ' + quotePs(installer) + ' -ArgumentList $args -Wait -PassThru',
+      '$inst = @("/S")',
+      installDir ? ('$installDir = ' + quotePs(installDir) + '; $inst += ("/D=" + $installDir)') : '$installDir = $null',
+      'Write-UpdateLog ("run installer " + ' + quotePs(installer) + ' + " " + ($inst -join " "))',
+      '$p = Start-Process -FilePath ' + quotePs(installer) + ' -ArgumentList $inst -Wait -PassThru',
       'Write-UpdateLog ("installer exit=" + $p.ExitCode)',
       'Start-Sleep -Seconds 1',
       '$target = ""',
@@ -399,12 +400,21 @@ function createUpdater({ app, log, onProgress }) {
       installing = true;
       emit({ phase: 'installing', percent: 100 });
       writeLog('INFO', '启动更新安装程序 installer=' + installer + ' installDir=' + (installDir || 'default'));
-      const child = spawn('powershell.exe', [
-        '-NoProfile',
-        '-ExecutionPolicy', 'Bypass',
-        '-WindowStyle', 'Hidden',
-        '-File', scriptPath
-      ], { detached: true, stdio: 'ignore', windowsHide: true });
+      // 注意：不能直接 spawn('powershell.exe', ..., {detached:true, stdio:'ignore'})。
+      // Windows 下 detached + stdio ignore 会以 DETACHED_PROCESS 启动，
+      // Windows PowerShell 在这种无控制台环境下会立刻退出，脚本一行都不执行，
+      // 表现就是界面停在“正在安装”，既不重启也不升级。
+      // 改为通过 cmd 的 start 拉起一个独立控制台的 PowerShell，父进程退出后仍继续执行。
+      const inner = 'start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + scriptPath + '"';
+      const child = spawn(process.env.ComSpec || 'cmd.exe', ['/c', inner], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        windowsVerbatimArguments: true
+      });
+      child.on('error', (e) => {
+        writeLog('ERROR', '启动更新脚本失败：' + (e && e.message ? e.message : e));
+      });
       child.unref();
       setTimeout(() => app.exit(0), 700);
       return { ok: true, version: info.version };
@@ -416,7 +426,7 @@ function createUpdater({ app, log, onProgress }) {
     }
   }
 
-  return { check, install };
+  return { check, install, buildInstallScript };
 }
 
 module.exports = { createUpdater, compareVersion, downloadToFile };
