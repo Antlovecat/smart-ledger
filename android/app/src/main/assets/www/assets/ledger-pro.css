@@ -322,5 +322,5 @@
 /* 看板顶部重复的快捷入口行：与导航栏重复，统一隐藏（构建产物自带 .lp-quickbar 裸 DOM，无样式） */
 #root .lp-quickbar { display: none !important; }
 
-/* 看板卡片隐藏态（长按编辑里的"卡片显隐"） */
-#root .lp-dash-card.lp-dash-hidden { display: block !important; align-self: start !important; }
+/* 看板卡片隐藏态：直接不占位（样式由 ledger-pro-dashboard-edit.js 统一注入） */
+#root .lp-dash-card.lp-dash-hidden { display: none !important; }

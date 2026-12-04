@@ -1,10 +1,15 @@
-/* 首页看板卡片：隐藏原生悬浮按钮，长按进入编辑模式，通过底部工具条调整大小/位置 */
+/* 首页看板卡片：长按进入编辑模式，拖动排序 / 切换大小 / 隐藏当前卡片
+   隐藏的卡片直接不占位，页面上方显示「已隐藏 N 张」，点开可逐张恢复 */
 (function () {
   'use strict';
   var BAR_ID = 'lp-dash-editbar';
+  var CHIP_ID = 'lp-dash-hiddenbar';
+  var SHEET_ID = 'lp-dash-restore';
   var selected = null;
   var bar = null;
-  var dirty = false;
+  var chip = null;
+  var sheet = null;
+  var editing = false;
   var DEFAULT_WIDGETS = [
     { id: 'kpi-net', size: 'sm' }, { id: 'kpi-liability', size: 'sm' },
     { id: 'kpi-income', size: 'sm' }, { id: 'kpi-expense', size: 'sm' },
@@ -43,8 +48,15 @@
       '.lp-dash-card[data-lp-size="lg"]{grid-column:span 12/span 12;}',
       '@media (min-width:768px){.lp-dash-card[data-lp-size="sm"]{grid-column:span 3/span 3;}.lp-dash-card[data-lp-size="md"]{grid-column:span 6/span 6;}}',
       '@media (max-width:640px){.lp-dash-card[data-lp-size="md"],.lp-dash-card[data-lp-size="lg"]{grid-column:span 12/span 12;}.lp-dash-card[data-lp-size="sm"]{grid-column:span 6/span 6;}}',
+      /* 隐藏的卡片直接不占位，也不留占位条 */
+      '.lp-dash-card.lp-dash-hidden{display:none!important;}',
+      /* 编辑模式下的拖拽反馈 */
+      'html.lp-dash-mode .lp-dash-card{cursor:grab;}',
+      'html.lp-dash-mode .lp-dash-card>.rounded-xl{outline:1px dashed rgba(37,99,235,.35);outline-offset:2px;}',
       '.lp-dash-selected{position:relative;z-index:2;}',
-      '.lp-dash-selected>.rounded-xl{box-shadow:0 0 0 2px rgba(37,99,235,.8),0 10px 28px rgba(15,23,42,.16)!important;}',
+      '.lp-dash-selected>.rounded-xl{outline:2px solid rgba(37,99,235,.75)!important;box-shadow:0 10px 28px rgba(15,23,42,.16)!important;}',
+      '.lp-dash-dragging{opacity:.45;}',
+      '.lp-dash-drop>.rounded-xl{outline:2px dashed #2563eb!important;background:rgba(37,99,235,.06)!important;}',
       '.lp-dash-editbar{position:fixed;left:10px;right:10px;bottom:82px;z-index:9999;display:none;align-items:center;gap:5px;padding:8px 9px;border:1px solid rgba(37,99,235,.28);border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 10px 28px rgba(15,23,42,.2);}',
       '.lp-dash-editbar.show{display:flex;}',
       '.lp-dash-editbar .lp-dash-name{flex:1 1 auto;min-width:0;font-size:11px;font-weight:600;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
@@ -52,27 +64,72 @@
       '.lp-dash-editbar button:active{background:#eef4ff;color:#2563eb;}',
       '.lp-dash-editbar button[data-act="done"]{background:#2563eb;border-color:#2563eb;color:#fff;}',
       '.lp-dash-editbar button:disabled{opacity:.32;cursor:default;}',
-      '.lp-dash-card.lp-dash-hidden{min-height:52px;align-self:start;background:rgba(226,232,240,.55)!important;border:1px dashed rgba(100,116,139,.45);border-radius:12px;}',
-      '.lp-dash-card.lp-dash-hidden>*{display:none!important;}',
-      '.lp-dash-card.lp-dash-hidden::after{content:"该卡片已隐藏 · 点按恢复";display:flex;align-items:center;justify-content:center;height:52px;font-size:12px;font-weight:600;color:#64748b;}'
+      /* 顶部「已隐藏 N 张」入口 */
+      '.lp-dash-hiddenbar{display:none;justify-content:flex-end;margin:0 0 6px;}',
+      '.lp-dash-hiddenbar.show{display:flex;}',
+      '.lp-dash-hiddenbar button{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border:1px solid rgba(100,116,139,.3);border-radius:999px;background:rgba(255,255,255,.9);color:#64748b;font-size:11px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;}',
+      '.lp-dash-hiddenbar button:hover{background:#eef4ff;color:#2563eb;border-color:rgba(37,99,235,.32);}',
+      '.lp-dash-hiddenbar b{color:#2563eb;}',
+      /* 恢复面板 */
+      '.lp-dash-sheet{position:fixed;left:10px;right:10px;bottom:82px;z-index:9998;display:none;flex-direction:column;max-height:52vh;padding:10px 11px;border:1px solid rgba(37,99,235,.24);border-radius:14px;background:rgba(255,255,255,.99);box-shadow:0 14px 34px rgba(15,23,42,.22);}',
+      '.lp-dash-sheet.show{display:flex;}',
+      '.lp-dash-sheet-head{display:flex;align-items:center;gap:8px;padding-bottom:6px;}',
+      '.lp-dash-sheet-title{flex:1 1 auto;font-size:12px;font-weight:700;color:#334155;}',
+      '.lp-dash-sheet-head button{height:26px;padding:0 9px;border:1px solid #dbe4f0;border-radius:8px;background:#fff;color:#475569;font-size:11px;font-weight:600;cursor:pointer;}',
+      '.lp-dash-sheet-list{display:flex;flex-direction:column;gap:5px;overflow:auto;}',
+      '.lp-dash-sheet-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid #e8eef7;border-radius:9px;background:#fbfdff;}',
+      '.lp-dash-sheet-row span{flex:1 1 auto;min-width:0;font-size:12px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.lp-dash-sheet-row button{height:26px;padding:0 10px;border:1px solid rgba(37,99,235,.3);border-radius:7px;background:#fff;color:#2563eb;font-size:11px;font-weight:600;cursor:pointer;}',
+      '.lp-dash-sheet-empty{padding:12px;text-align:center;font-size:12px;color:#94a3b8;}'
     ].join('\n');
     document.head.appendChild(s);
   }
 
+  function grid() {
+    return document.querySelector('main .grid.grid-cols-12');
+  }
+
   function cards() {
-    var grid = [].slice.call(document.querySelectorAll('main .grid.grid-cols-12'));
-    if (!grid.length) return [];
-    // 首页 KPI/投资/趋势等卡片都带 draggable 的栅格子项
-    var items = [].slice.call(grid[0].children).filter(function (c) {
+    var g = grid();
+    if (!g) return [];
+    return [].slice.call(g.children).filter(function (c) {
       return c.querySelector && c.querySelector('.rounded-xl');
     });
-    return items;
   }
 
   function cardLabel(card) {
     var head = card.querySelector('.text-base.font-semibold');
     var text = head ? head.textContent.trim() : (card.textContent || '').replace(/\s+/g, ' ').trim();
     return (text || '卡片').slice(0, 10);
+  }
+
+  // 用卡片内容识别它是哪个挂件，顺序变化后依然认得准
+  function identify(card) {
+    if (card.dataset && card.dataset.lpWidgetId) return card.dataset.lpWidgetId;
+    var t = (card.textContent || '').replace(/\s+/g, '');
+    var id = '';
+    if (t.indexOf('本月支出分类') === 0) id = 'pie';
+    else if (t.indexOf('本月支出') === 0) id = 'kpi-expense';
+    else if (t.indexOf('本月收入') === 0) id = 'kpi-income';
+    else if (t.indexOf('净资产') === 0) id = 'kpi-net';
+    else if (t.indexOf('负债') === 0) id = 'kpi-liability';
+    else if (t.indexOf('投资概览') === 0) id = 'investment';
+    else if (t.indexOf('收支日历') === 0) id = 'calendar';
+    else if (t.indexOf('收支趋势') === 0) id = 'trend';
+    else if (t.indexOf('账户概览') === 0) id = 'accounts';
+    else if (t.indexOf('近期流水') === 0) id = 'transactions';
+    else if (t.indexOf('待办') >= 0) id = 'reminder';
+    if (id && card.dataset) card.dataset.lpWidgetId = id;
+    return id;
+  }
+
+  // 兜底：仍识别不出时按当前 DOM 顺序对应存储顺序
+  function idOf(card) {
+    var id = identify(card);
+    if (id) return id;
+    var i = cards().indexOf(card);
+    var list = readWidgets();
+    return i >= 0 && list[i] ? list[i].id : '';
   }
 
   function readWidgets() {
@@ -114,6 +171,13 @@
     if (card) card.setAttribute('data-lp-size', size || 'lg');
   }
 
+  function sizeOf(id) {
+    var o = readSizeOverrides();
+    if (o[id] === 'sm' || o[id] === 'md' || o[id] === 'lg') return o[id];
+    var found = readWidgets().filter(function (w) { return w.id === id; })[0];
+    return found ? found.size : 'lg';
+  }
+
   function readHidden() {
     try {
       var a = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
@@ -130,25 +194,13 @@
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)); } catch (e) { /* 忽略 */ }
   }
 
-  function isHidden(id) {
-    return readHidden().indexOf(id) >= 0;
-  }
-
   function applyHidden() {
-    var list = readWidgets();
-    var hidden = readHidden();
-    cards().forEach(function (c, i) {
-      var w = list[i];
-      if (!w) return;
-      var off = hidden.indexOf(w.id) >= 0;
-      c.classList.toggle('lp-dash-hidden', off);
-      if (off) {
-        c.setAttribute('data-lp-size', 'sm');
-        c.setAttribute('title', '该卡片已隐藏，点按恢复');
-      } else {
-        c.removeAttribute('title');
-      }
+    cards().forEach(function (c) {
+      var id = idOf(c);
+      if (!id) return;
+      c.classList.toggle('lp-dash-hidden', readHidden().indexOf(id) >= 0);
     });
+    renderChip();
   }
 
   // 只切换当前这一张卡片，不做多选列表
@@ -162,37 +214,101 @@
     if (hidden.length >= DEFAULT_WIDGETS.length) hidden = hidden.slice(0, DEFAULT_WIDGETS.length - 1);
     writeHidden(hidden);
     applyHidden();
-    dirty = true;
+    if (!hidden.length) closeSheet();
   }
 
   function applyAllSizes() {
-    var list = readWidgets();
-    var overrides = readSizeOverrides();
-    cards().forEach(function (c, i) {
-      var w = list[i];
-      if (!w) return;
-      // 始终写入当前尺寸，不能只写“手动改过”的卡片：
-      // 否则构建产物缺少 col-span-* 样式时，所有卡片都会退化成单列细条。
-      applySizeClass(c, overrides[w.id] || w.size);
+    cards().forEach(function (c) {
+      var id = idOf(c);
+      if (id) applySizeClass(c, sizeOf(id));
     });
   }
 
-  function widgetAt(card) {
-    var all = cards();
-    var i = all.indexOf(card);
-    var list = readWidgets();
-    return i >= 0 ? list[i] : null;
+  function ensureChip() {
+    if (chip && document.body.contains(chip)) return chip;
+    var g = grid();
+    if (!g || !g.parentElement) return null;
+    chip = document.createElement('div');
+    chip.id = CHIP_ID;
+    chip.className = 'lp-dash-hiddenbar';
+    chip.innerHTML = '<button type="button"><span>已隐藏 <b>0</b> 张卡片</span><span>· 点击恢复</span></button>';
+    chip.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      openSheet();
+    });
+    g.parentElement.insertBefore(chip, g);
+    return chip;
+  }
+
+  function renderChip() {
+    var c = ensureChip();
+    if (!c) return;
+    var n = readHidden().length;
+    var b = c.querySelector('b');
+    if (b) b.textContent = String(n);
+    c.classList.toggle('show', n > 0);
+  }
+
+  function ensureSheet() {
+    if (sheet && document.body.contains(sheet)) return sheet;
+    sheet = document.createElement('div');
+    sheet.id = SHEET_ID;
+    sheet.className = 'lp-dash-sheet';
+    sheet.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    sheet.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'close') { closeSheet(); return; }
+      if (act === 'all') {
+        writeHidden([]);
+        applyHidden();
+        closeSheet();
+        return;
+      }
+      if (act === 'restore') {
+        setHidden(btn.getAttribute('data-id'), false);
+        renderSheet();
+      }
+    });
+    document.body.appendChild(sheet);
+    return sheet;
+  }
+
+  function renderSheet() {
+    var s = ensureSheet();
+    var hidden = readHidden();
+    var rows = hidden.map(function (id) {
+      return '<div class="lp-dash-sheet-row"><span>' + (WIDGET_LABEL[id] || id) +
+        '</span><button type="button" data-act="restore" data-id="' + id + '">恢复</button></div>';
+    }).join('');
+    s.innerHTML = '<div class="lp-dash-sheet-head"><span class="lp-dash-sheet-title">已隐藏 ' + hidden.length + ' 张卡片</span>' +
+      (hidden.length > 1 ? '<button type="button" data-act="all">全部恢复</button>' : '') +
+      '<button type="button" data-act="close">关闭</button></div>' +
+      '<div class="lp-dash-sheet-list">' + (rows || '<div class="lp-dash-sheet-empty">没有隐藏的卡片</div>') + '</div>';
+    return s;
+  }
+
+  function openSheet() {
+    stopEdit();
+    renderSheet();
+    ensureSheet().classList.add('show');
+  }
+
+  function closeSheet() {
+    if (sheet) sheet.classList.remove('show');
   }
 
   function ensureBar() {
-    if (bar) return bar;
+    if (bar && document.body.contains(bar)) return bar;
     bar = document.createElement('div');
     bar.id = BAR_ID;
     bar.className = 'lp-dash-editbar';
     bar.innerHTML = '<span class="lp-dash-name">调整卡片</span>' +
-      '<button type="button" data-act="up">↑ 上移</button>' +
-      '<button type="button" data-act="down">↓ 下移</button>' +
-      '<button type="button" data-act="size">切换大小</button>' +
+      '<button type="button" data-act="up">↑</button>' +
+      '<button type="button" data-act="down">↓</button>' +
+      '<button type="button" data-act="size">大小</button>' +
       '<button type="button" data-act="hide">隐藏此卡</button>' +
       '<button type="button" data-act="done">完成</button>';
     bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
@@ -203,9 +319,9 @@
       var act = btn.getAttribute('data-act');
       if (act === 'done') { stopEdit(); return; }
       if (act === 'hide') {
-        var w = widgetAt(selected);
-        if (w) setHidden(w.id, true);
+        var hid = idOf(selected);
         stopEdit();
+        if (hid) setHidden(hid, true);
         return;
       }
       if (act === 'size') { resize(selected); return; }
@@ -221,74 +337,57 @@
     return bar;
   }
 
-  function moveCard(src, target, up) {
-    var all = cards();
-    var from = all.indexOf(src);
-    var to = all.indexOf(target);
-    if (from < 0 || to < 0) return;
-    var list = readWidgets();
-    var item = list.splice(from, 1)[0];
-    if (!item) return;
-    list.splice(to, 0, item);
-    writeWidgets(list);
-    var box = src.parentElement;
-    if (!box) return;
+  // 用应用自身的拖拽回调排序，React 会把新顺序写回 dashboard_widgets_v1
+  function reorderByDrop(src, target) {
     var moved = false;
     try {
-      var rk = Object.keys(src).filter(function (k) { return k.indexOf('__reactProps$') === 0; })[0];
-      var sp = rk && src[rk];
-      var tk = Object.keys(target).filter(function (k) { return k.indexOf('__reactProps$') === 0; })[0];
-      var tp = tk && target[tk];
-      if (sp && tp && typeof sp.onDragStart === 'function' && typeof tp.onDrop === 'function') {
-        sp.onDragStart();
-        tp.onDrop();
+      if (typeof DataTransfer === 'function' && typeof DragEvent === 'function') {
+        var dt = new DataTransfer();
+        var was = src.draggable;
+        src.draggable = true;
+        src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        target.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        src.draggable = was;
         moved = true;
       }
     } catch (e) { moved = false; }
-    if (!moved) {
-      try {
-        if (typeof DataTransfer === 'function' && typeof DragEvent === 'function') {
-          var dt = new DataTransfer();
-          src.draggable = true;
-          src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
-          target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
-          target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-          src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
-          src.draggable = false;
-          moved = true;
-        }
-      } catch (e) { moved = false; }
-    }
-    if (!moved) {
-      if (up) box.insertBefore(src, target);
-      else box.insertBefore(target, src);
-    }
-    dirty = true;
-    setTimeout(function () {
-      if (cards().indexOf(src) === from) {
-        if (up) box.insertBefore(src, target);
-        else box.insertBefore(target, src);
-        refresh();
+    return moved;
+  }
+
+  function moveCard(src, target, up) {
+    var g = grid();
+    if (!g) return;
+    if (!reorderByDrop(src, target)) {
+      // 兜底：直接搬 DOM（下次渲染可能被应用自身顺序覆盖）
+      if (up) g.insertBefore(src, target);
+      else g.insertBefore(target, src);
+      var ids = cards().map(function (c) { return idOf(c); }).filter(Boolean);
+      if (ids.length === 11) {
+        var map = {};
+        readWidgets().forEach(function (w) { map[w.id] = w; });
+        writeWidgets(ids.map(function (id) { return map[id] || { id: id, size: 'lg' }; }));
       }
-    }, 360);
+    }
+    setTimeout(function () { decorate(); refresh(); }, 260);
   }
 
   function resize(card) {
-    var w = widgetAt(card);
-    if (!w) return;
-    var next = w.size === 'sm' ? 'md' : w.size === 'md' ? 'lg' : 'sm';
+    var id = idOf(card);
+    if (!id) return;
+    var cur = sizeOf(id);
+    var next = cur === 'sm' ? 'md' : cur === 'md' ? 'lg' : 'sm';
     var list = readWidgets();
-    var i = cards().indexOf(card);
-    if (i < 0) return;
-    list[i].size = next;
-    writeWidgets(list);
-    writeSizeOverride(w.id, next);
+    var item = list.filter(function (w) { return w.id === id; })[0];
+    if (item) { item.size = next; writeWidgets(list); }
+    writeSizeOverride(id, next);
     applySizeClass(card, next);
     try {
       var btn = card.querySelector('button[title^="当前："]');
       if (btn) btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
     } catch (e) { /* 忽略 */ }
-    dirty = true;
     refresh();
   }
 
@@ -297,46 +396,59 @@
     var all = cards();
     var i = all.indexOf(selected);
     var name = bar.querySelector('.lp-dash-name');
-    var w = widgetAt(selected);
-    if (name) name.textContent = cardLabel(selected) + (w ? ' · ' + (SIZE_LABEL[w.size] || '') : '');
-    var size = bar.querySelector('[data-act="size"]');
-    if (size) size.textContent = '切换大小';
+    var id = idOf(selected);
+    if (name) name.textContent = (id ? WIDGET_LABEL[id] : cardLabel(selected)) + (id ? ' · ' + (SIZE_LABEL[sizeOf(id)] || '') : '');
     var up = bar.querySelector('[data-act="up"]');
     var down = bar.querySelector('[data-act="down"]');
     if (up) up.disabled = i <= 0;
     if (down) down.disabled = i < 0 || i >= all.length - 1;
   }
 
+  function setDraggable(on) {
+    cards().forEach(function (c) {
+      var show = !!on && !c.classList.contains('lp-dash-hidden');
+      if (c.draggable !== show) c.draggable = show;
+    });
+  }
+
   function stopEdit() {
     if (selected) selected.classList.remove('lp-dash-selected');
     selected = null;
+    editing = false;
     if (bar) bar.classList.remove('show');
     document.documentElement.classList.remove('lp-dash-mode');
-    dirty = false;
+    setDraggable(false);
+    clearDropMarks();
   }
 
   function startEdit(card) {
-    stopEdit();
+    closeSheet();
+    if (selected && selected !== card) selected.classList.remove('lp-dash-selected');
     selected = card;
+    editing = true;
     card.classList.add('lp-dash-selected');
     ensureBar().classList.add('show');
     document.documentElement.classList.add('lp-dash-mode');
+    setDraggable(true);
     refresh();
     try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) { /* 忽略 */ }
+  }
+
+  function clearDropMarks() {
+    [].slice.call(document.querySelectorAll('.lp-dash-drop,.lp-dash-dragging')).forEach(function (el) {
+      el.classList.remove('lp-dash-drop', 'lp-dash-dragging');
+    });
   }
 
   function bind(card) {
     if (card.dataset.lpDashBound === '1') return;
     card.dataset.lpDashBound = '1';
-    card.draggable = false;
     var timer = 0;
     var sx = 0, sy = 0;
     var fired = false;
     function clear() { if (timer) clearTimeout(timer); timer = 0; }
     card.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      // 已隐藏的卡片不进入编辑模式，点按直接恢复
-      if (card.classList.contains('lp-dash-hidden')) return;
       if (e.target.closest && e.target.closest('button,a,input,select,textarea,label')) return;
       sx = e.clientX; sy = e.clientY; fired = false;
       clear();
@@ -357,26 +469,44 @@
     card.addEventListener('contextmenu', function (e) {
       if (fired || card.classList.contains('lp-dash-selected')) e.preventDefault();
     });
-    // 隐藏后显示为占位条，点一下即可恢复这张卡片
-    card.addEventListener('click', function (e) {
-      if (!card.classList.contains('lp-dash-hidden')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      var w = widgetAt(card);
-      if (w) setHidden(w.id, false);
-    }, true);
+    // 拖拽反馈（顺序由应用自身处理，这里只做视觉提示）
+    card.addEventListener('dragstart', function () {
+      if (!editing) return;
+      card.classList.add('lp-dash-dragging');
+    });
+    card.addEventListener('dragend', function () {
+      clearDropMarks();
+      setTimeout(function () { decorate(); }, 60);
+    });
+    card.addEventListener('dragover', function (e) {
+      if (!editing || card === selected) return;
+      if (e.preventDefault) e.preventDefault();
+      card.classList.add('lp-dash-drop');
+    });
+    card.addEventListener('dragleave', function () {
+      card.classList.remove('lp-dash-drop');
+    });
+    card.addEventListener('drop', function () {
+      setTimeout(function () { clearDropMarks(); decorate(); refresh(); }, 40);
+    });
   }
 
   function decorate() {
     ensureStyle();
-    if (!document.querySelector('main .grid.grid-cols-12')) { stopEdit(); return; }
+    var g = grid();
+    if (!g) { stopEdit(); return; }
     cards().forEach(function (card) {
       card.classList.add('lp-dash-card');
-      card.draggable = false;
       bind(card);
     });
-    applyAllSizes();
+    // 尺寸与隐藏都按卡片身份处理，顺序被拖动改变后也不会错位
+    cards().forEach(function (c) {
+      var id = idOf(c);
+      if (!id) return;
+      applySizeClass(c, sizeOf(id));
+    });
     applyHidden();
+    setDraggable(editing);
     if (selected && !document.body.contains(selected)) stopEdit();
     if (selected) refresh();
   }
@@ -384,14 +514,6 @@
   document.addEventListener('click', function (e) {
     var card = e.target.closest && e.target.closest('.lp-dash-card');
     if (!card) return;
-    // 隐藏后的占位条：点按即恢复
-    if (card.classList.contains('lp-dash-hidden')) {
-      e.preventDefault(); e.stopPropagation();
-      card.dataset.lpSuppressClick = '0';
-      var w = widgetAt(card);
-      if (w) setHidden(w.id, false);
-      return;
-    }
     if (card.dataset.lpSuppressClick === '1') {
       e.preventDefault(); e.stopPropagation();
       card.dataset.lpSuppressClick = '0';
@@ -399,8 +521,9 @@
   }, true);
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') stopEdit();
+    if (e.key === 'Escape') { stopEdit(); closeSheet(); }
   });
+
   setInterval(decorate, 700);
   decorate();
 })();

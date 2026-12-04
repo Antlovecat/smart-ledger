@@ -31,7 +31,10 @@
     '.lp-metric-restore{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border:1px solid rgba(148,163,184,.35);border-radius:999px;background:rgba(255,255,255,.82);color:#64748b;font-size:12px;cursor:pointer;}',
     '.lp-metric-restore:hover{background:#eef4ff;color:#2563eb;}',
     /* 账户卡片可见高度压到约一半，4 列排布 */
+    // 结构选择器兜底：React 重渲染出新的 grid 节点、JS 加的类还没补上时，
+    // 也能直接锁定 4 列，避免卡片先变宽再变回来
     '.lp-account-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;}',
+    '.grid:has(>.lp-account-card){grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;}',
     '.lp-account-grid.max-h-0{display:none!important;}',
     '.lp-account-card{position:relative!important;padding:0!important;border-radius:10px!important;}',
     '.lp-account-card>.p-6{padding:9px 11px!important;}',
@@ -83,8 +86,10 @@
     '.lp-amount-toggle{position:absolute;top:28px;right:7px;z-index:7;display:flex;align-items:center;justify-content:center;height:16px;padding:0 5px;border:1px solid rgba(37,99,235,.3);border-radius:4px;background:rgba(255,255,255,.95);color:#2563eb;font-size:10px;line-height:14px;cursor:pointer;}',
     '.lp-amount-toggle:hover{background:#eef4ff;}',
     '@media(max-width:1100px){.lp-account-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}',
-    '@media(max-width:760px){.lp-metric-grid{display:grid!important;grid-template-columns:1fr 1fr!important;}.lp-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}',
-    '@media(max-width:640px){.lp-account-grid{grid-template-columns:1fr!important;}}'
+    '@media(max-width:1100px){.grid:has(>.lp-account-card){grid-template-columns:repeat(3,minmax(0,1fr))!important;}}',
+    '@media(max-width:760px){.lp-metric-grid{display:grid!important;grid-template-columns:1fr 1fr!important;}.lp-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}.grid:has(>.lp-account-card){grid-template-columns:repeat(2,minmax(0,1fr))!important;}}',
+    '@media(max-width:640px){.lp-account-grid{grid-template-columns:1fr!important;}}',
+    '@media(max-width:640px){.grid:has(>.lp-account-card){grid-template-columns:1fr!important;}}'
   ].join('\n');
 
   function ensureStyle() {
@@ -123,24 +128,31 @@
     if (val) return (val.innerText || '').replace(/\s+/g, '').indexOf('****') >= 0;
     return (card.innerText || '').indexOf('****') >= 0;
   }
-  // 关闭/切到后台时，把当前每张账户卡「金额是否可见」写回账户数据。
-  // 这样用户解锁查看后重启仍保持显示；重新隐藏后重启仍保持隐藏。
+  // 把「已解锁、金额可见」的账户写回账户数据，避免重启后又变回隐藏。
+  // 只写 false（解锁），从不写 true：隐私锁打开时所有卡片都是 ****，
+  // 若按 DOM 反推成 isHidden=true，会把用户已经解锁的账户重新锁回去
+  // （安卓端就是这个问题：退出时写了一次 true，下次打开全部恢复隐藏）。
   function syncAccountVisibility() {
     if (location.pathname !== '/accounts') return;
     var d = readAppData();
     if (!d || !Array.isArray(d.accounts) || !d.accounts.length) return;
     var cards = [].slice.call(document.querySelectorAll('.lp-account-card'));
     if (!cards.length) return;
-    var changed = false;
+    var maskedCount = 0;
+    var visible = [];
     cards.forEach(function (card) {
+      if (cardAmountMasked(card)) { maskedCount++; return; }
       var name = cardAccountName(card);
+      if (name) visible.push(name);
+    });
+    // 全部处于遮挡状态 = 隐私锁生效中，此时不反推任何隐藏状态
+    if (maskedCount >= cards.length) return;
+    if (!visible.length) return;
+    var changed = false;
+    d.accounts.forEach(function (a) {
+      var name = (a.name || '').trim();
       if (!name) return;
-      var matches = d.accounts.filter(function (a) { return (a.name || '').trim() === name; });
-      if (!matches.length) return;
-      var hidden = cardAmountMasked(card);
-      matches.forEach(function (a) {
-        if (a.isHidden !== hidden) { a.isHidden = hidden; changed = true; }
-      });
+      if (visible.indexOf(name) >= 0 && a.isHidden) { a.isHidden = false; changed = true; }
     });
     if (changed) writeAppData(d);
   }
@@ -596,8 +608,47 @@
     compactCollapsed();
     compactGroupCollapsed();
     maskGroupTotals();
+    scheduleVisibilitySync();
+  }
+
+  // 解锁后不等退出就落盘：手机端被系统杀掉进程时不会触发 pagehide
+  var visibilityTimer = 0;
+  function scheduleVisibilitySync() {
+    if (visibilityTimer) return;
+    visibilityTimer = setTimeout(function () {
+      visibilityTimer = 0;
+      syncAccountVisibility();
+    }, 400);
   }
   setInterval(mount, 500);
+  // 折叠/展开时 React 会重建分组网格节点，及时补回 lp-account-grid，
+  // 否则卡片会先按 3 列排布（变宽）再跳回 4 列
+  var pendingMount = false;
+  function scheduleMount() {
+    if (pendingMount) return;
+    pendingMount = true;
+    var run = function () { pendingMount = false; mount(); };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else setTimeout(run, 0);
+  }
+  function looksLikeAccountGrid(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.classList && (node.classList.contains('grid') || node.classList.contains('lp-account-card'))) return true;
+    if (node.querySelector && (node.querySelector('.grid') || node.querySelector('.lp-account-card'))) return true;
+    return false;
+  }
+  try {
+    new MutationObserver(function (records) {
+      if (location.pathname !== '/accounts') return;
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        var nodes = [].slice.call(r.addedNodes).concat([].slice.call(r.removedNodes));
+        for (var j = 0; j < nodes.length; j++) {
+          if (looksLikeAccountGrid(nodes[j])) { scheduleMount(); return; }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  } catch (e) { /* 忽略 */ }
   window.__lpSyncAccountVisibility = syncAccountVisibility;
   window.addEventListener('beforeunload', syncAccountVisibility);
   window.addEventListener('pagehide', syncAccountVisibility);
