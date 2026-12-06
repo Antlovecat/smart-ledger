@@ -93,6 +93,8 @@
             setStatus(card, '已是最新版本。', 'ok');
           } else if (info.available) {
             setStatus(card, '发现新版本 v' + info.version + '，已显示更新提示。', 'ok');
+          } else if (info.error) {
+            setStatus(card, '检查失败：' + info.error, 'err');
           } else {
             setStatus(card, '已是最新版本。', 'ok');
           }

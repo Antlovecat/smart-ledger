@@ -39,6 +39,8 @@
       '.lp-tx-actions>button{flex:0 0 auto!important;height:28px!important;padding:0 6px!important;font-size:11px!important;gap:2px!important;}',
       '.lp-tx-actions>button svg{width:12px!important;height:12px!important;margin-right:0!important;}',
       '.lp-tx-summary{font-size:11px!important;line-height:1.75!important;white-space:normal!important;}',
+      '.lp-tx-summary:not(.lp-tx-sum-lines){display:none!important;}',
+      '.lp-tx-sum-lines{margin:0 0 2px!important;}',
       '.lp-tx-summary .lp-sum-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
 
       /* 底部加号：记一笔流水拆成普通 / 语音两个入口 */
@@ -240,7 +242,6 @@
     var summary = header.querySelector('p');
     if (!summary) return;
     summary.classList.add('lp-tx-summary');
-    if (summary.dataset.lpSumDone === '1') return;
     var raw = (summary.textContent || '').replace(/\s+/g, ' ').trim();
     if (!raw) return;
     var incomeAt = raw.indexOf('收入 ');
@@ -253,12 +254,23 @@
       ? raw.slice(searchAt, incomeAt >= 0 ? incomeAt : raw.length).trim() : '';
     var l3 = incomeAt >= 0 ? raw.slice(incomeAt, expenseAt >= 0 ? expenseAt : raw.length).trim() : '';
     var l4 = expenseAt >= 0 ? raw.slice(expenseAt).replace(/^·\s*/, '').trim() : '';
-    summary.dataset.lpSumDone = '1';
-    summary.innerHTML =
-      '<span class="lp-sum-line">' + esc(l1) + '</span>' +
-      (l2 ? '<span class="lp-sum-line">' + esc(l2) + '</span>' : '') +
-      (l3 ? '<span class="lp-sum-line" style="color:#15803d">' + esc(l3) + '</span>' : '') +
-      (l4 ? '<span class="lp-sum-line" style="color:#dc2626">' + esc(l4) + '</span>' : '');
+    // 不改写 React 管理的 <p>（会触发 removeChild 报错导致整页“页面出错了”），
+    // 而是把原文隐藏，另起一个自己维护的兄弟节点展示分行样式。
+    if (summary.dataset.lpSumSrc !== raw) {
+      var holder = summary.parentNode.querySelector('.lp-tx-sum-lines');
+      if (!holder) {
+        holder = document.createElement('div');
+        holder.className = 'lp-tx-sum-lines lp-tx-summary';
+        summary.parentNode.insertBefore(holder, summary.nextSibling);
+      }
+      holder.innerHTML =
+        '<span class="lp-sum-line">' + esc(l1) + '</span>' +
+        (l2 ? '<span class="lp-sum-line">' + esc(l2) + '</span>' : '') +
+        (l3 ? '<span class="lp-sum-line" style="color:#15803d">' + esc(l3) + '</span>' : '') +
+        (l4 ? '<span class="lp-sum-line" style="color:#dc2626">' + esc(l4) + '</span>' : '');
+      summary.dataset.lpSumSrc = raw;
+    }
+    summary.style.display = 'none';
   }
 
   /* ---------- 设置页卡片排序 ---------- */

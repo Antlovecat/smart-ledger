@@ -46,30 +46,40 @@
     }
     setTimeout(() => location.reload(), 400);
   }
+  function isAppUnlocked() {
+    return !!document.querySelector('a[href="/settings"]');
+  }
   function autoLoginOnce() {
     try {
-      if (sessionStorage.getItem("ledgerpro:auto-login") !== "1") return;
-      const input = document.querySelector('input[type="password"]');
+      // 本标签页已经进入应用过一次 → 记住“已解锁”，之后同步、刷新、切页重载都不再弹密码
+      if (isAppUnlocked()) {
+        sessionStorage.setItem("ledgerpro:unlocked", "1");
+        sessionStorage.removeItem("ledgerpro:auto-login");
+        return;
+      }
+      const want = sessionStorage.getItem("ledgerpro:auto-login") === "1" || sessionStorage.getItem("ledgerpro:unlocked") === "1";
+      if (!want) return;
+      const input = document.querySelector('#app-lock-password, input[type="password"]');
       if (!input) return;
       const data = readData();
       const pw = data && data.loginPassword;
       if (!pw) {
         sessionStorage.removeItem("ledgerpro:auto-login");
+        sessionStorage.removeItem("ledgerpro:unlocked");
         return;
       }
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      setter.call(input, pw);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      const btn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "进入应用");
-      if (btn) {
-        btn.click();
-        sessionStorage.removeItem("ledgerpro:auto-login");
+      if (input.value !== pw) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, pw);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
       }
+      const btn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "进入应用" && !b.disabled);
+      if (btn) btn.click();
     } catch (e) {
     }
   }
-  setInterval(autoLoginOnce, 800);
+  setInterval(autoLoginOnce, 600);
   let dock = null;
   function buildDock() {
     dock = el("div", "lp-dock");

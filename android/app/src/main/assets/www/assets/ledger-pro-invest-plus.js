@@ -181,6 +181,7 @@
     };
   }
   window.LedgerAlt = { totals: altTotals, metalSummary: metalSummary, futSummary: futSummary };
+  setTimeout(function () { window.dispatchEvent(new Event('ledger:alt-ready')); }, 0);
 
   // ---------- 样式 ----------
   var CSS = [
@@ -424,6 +425,7 @@
       closeModal();
       renderMetalPos();
       syncPageKpi();
+      window.dispatchEvent(new Event('ledger:alt-changed'));
       toast((side === 'buy' ? '已记录买入 ' : '已记录卖出 ') + fmt(qty, 3) + ' ' + m.unit);
     });
   }
@@ -441,6 +443,7 @@
       if (r && r.ok) { futLive.data = r; futLive.at = r.at || Date.now(); }
       renderFutures();
       syncPageKpi();
+      window.dispatchEvent(new Event('ledger:alt-changed'));
     }).catch(function () { futLive.loading = false; });
   }
 
@@ -576,6 +579,7 @@
       closeModal();
       renderFutures();
       syncPageKpi();
+      window.dispatchEvent(new Event('ledger:alt-changed'));
       toast('期货持仓已保存');
     });
   }
@@ -593,6 +597,7 @@
     saveFut(s);
     renderFutures();
     syncPageKpi();
+    window.dispatchEvent(new Event('ledger:alt-changed'));
     toast('已平仓，盈亏计入已实现');
   }
 
@@ -1008,6 +1013,7 @@
   window.addEventListener('ledger:metals', function () {
     renderMetalPos();
     syncPageKpi();
+    window.dispatchEvent(new Event('ledger:alt-changed'));
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
