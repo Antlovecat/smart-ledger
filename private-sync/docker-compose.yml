@@ -1,0 +1,12 @@
+services:
+  ledger-sync:
+    build: .
+    container_name: ledger-sync
+    restart: always
+    ports:
+      - "8787:8787"
+    environment:
+      # 建议设成自己的一串口令，客户端「同步码」必须一致
+      SYNC_TOKEN: "换成你自己的同步码"
+    volumes:
+      - ./data:/data

@@ -1,18 +1,10 @@
-/* 备注 → 商家 记忆联想
- * 1) 从历史流水里学习「备注/品名 → 商家/对手方」的对应关系（同一备注出现最多的商家）
- * 2) 内置常用默认：电费 → 国网、酸奶泥泥 → 茶羽果
- * 3) 记一笔 / 编辑交易时，填了备注就自动带出商家（用户手动改过则不覆盖）
+/* 备注 → 商家 自动联想
+ * 只根据用户自己经常输入的记录学习：同一备注出现最多的商家即联想结果，
+ * 不内置任何默认对应关系。
  */
 (function () {
   "use strict";
   var KEY = "__miaoda___global____:__app_pac_all_data_v1";
-  var DEFAULTS = {
-    "电费": "国网",
-    "水费": "自来水公司",
-    "燃气费": "燃气公司",
-    "话费": "中国移动",
-    "酸奶泥泥": "茶羽果"
-  };
 
   function readData() {
     try {
@@ -26,7 +18,6 @@
   function learnMap() {
     if (cached.map && Date.now() - cached.at < 5000) return cached.map;
     var map = {};
-    Object.keys(DEFAULTS).forEach(function (k) { map[k] = DEFAULTS[k]; });
     var tx = (readData().transactions || []);
     var counts = {};
     tx.forEach(function (t) {
@@ -43,7 +34,8 @@
       Object.keys(counts[item]).forEach(function (m) {
         if (counts[item][m] > bestN) { bestN = counts[item][m]; best = m; }
       });
-      if (best) map[item] = best;
+      // 只有出现过 2 次以上才联想，避免一次误输入就长期带错
+      if (best && bestN >= 2) map[item] = best;
     });
     cached = { at: Date.now(), map: map };
     return map;
