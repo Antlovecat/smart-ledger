@@ -240,7 +240,24 @@
     lanInfo: function () { return Promise.resolve({ ok: false, mode: 'android' }); },
     lanSeed: function () { return Promise.resolve(false); },
     lanPull: function () { return Promise.resolve([]); },
-    lanAck: function () { return Promise.resolve(0); }
+    lanAck: function () { return Promise.resolve(0); },
+    bioStatus: function () { return call('bioStatus', []); },
+    bioPrompt: function () { return call('bioPrompt', []); },
+    httpRequest: function (opts) {
+      opts = opts || {};
+      return call('httpRequest', [opts.method || 'GET', opts.url || '', JSON.stringify(opts.headers || {}), opts.body == null ? '' : String(opts.body)]);
+    }
+  };
+
+  // 跨域 HTTP（坚果云 WebDAV）：走原生 HTTP 栈，绕开 WebView 的跨域限制
+  window.__lpNet = {
+    available: true,
+    request: function (opts) {
+      return window.ledgerPro.httpRequest(opts || {}).then(function (r) {
+        if (!r || !r.ok) return { ok: false, error: (r && r.error) || '网络请求失败' };
+        return { ok: true, status: r.status || 0, body: r.body || '' };
+      });
+    }
   };
 
   // 给页面主包用的原生语音入口：主包直接调 getUserMedia 时在鸿蒙 WebView 会报

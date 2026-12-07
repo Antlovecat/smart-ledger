@@ -379,6 +379,59 @@ public class Remote {
         }
     }
 
+    // ===== 通用 HTTP（坚果云 WebDAV 备份）=====
+    // 只放行 GET / PUT / DELETE，够备份与恢复用；返回状态码与响应文本，便于前端区分
+    // 401（账号或应用密码不对）、404（还没有备份）、409（目录不存在）等情况。
+    public static JSONObject httpRequest(String method, String url, String headersJson, String bodyText) {
+        String m = method == null || method.isEmpty() ? "GET" : method.toUpperCase();
+        if (!m.equals("GET") && !m.equals("PUT") && !m.equals("DELETE")) {
+            return error("不支持的方法：" + m);
+        }
+        if (url == null || !url.startsWith("http")) return error("地址格式不正确");
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod(m);
+            c.setRequestProperty("User-Agent", "SmartLedger/WebDAV");
+            if (headersJson != null && !headersJson.isEmpty()) {
+                JSONObject hs = new JSONObject(headersJson);
+                java.util.Iterator<String> it = hs.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    c.setRequestProperty(k, hs.optString(k, ""));
+                }
+            }
+            if (bodyText != null && (m.equals("PUT") || m.equals("POST"))) {
+                byte[] data = bodyText.getBytes(StandardCharsets.UTF_8);
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(data.length);
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(data);
+                }
+            }
+            int code = c.getResponseCode();
+            InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                }
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("status", code);
+            out.put("body", sb.toString());
+            return out;
+        } catch (Exception e) {
+            return error("网络请求失败：" + msg(e));
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     // ===== 个股 / 期货 / 贵金属 历史日线（投资页多标的收益曲线）=====
     public static JSONObject assetHistory(String kind, String symbol) {
         String k = kind == null ? "stock" : kind;

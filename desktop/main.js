@@ -6,6 +6,7 @@ const path = require('path');
 const { createLanSync } = require('./lan-sync');
 const aiLocal = require('./ai-local');
 const { createUpdater } = require('./updater');
+const { httpRequest } = require('./net-http');
 
 // 静态资源目录（打包后位于 app 内）
 const WEB_DIR = path.join(__dirname, 'web');
@@ -871,6 +872,9 @@ if (gotSingleLock) app.whenReady().then(async () => {
     shell.openExternal(target).catch(() => {});
     return { ok: true };
   });
+
+  // 通用 HTTP（WebDAV 等浏览器发不了的请求：自定义方法、Basic 认证、跨域）
+  ipcMain.handle('net:http', (event, opts) => httpRequest(opts || {}));
 
   // 定时把 localStorage 快照落盘，避免异常退出时数据未落盘
   setInterval(collectSnapshot, 3000);

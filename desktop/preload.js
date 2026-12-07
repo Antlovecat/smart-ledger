@@ -61,3 +61,8 @@ contextBridge.exposeInMainWorld('ledgerPro', {
     openExternal: (url) => ipcRenderer.invoke('app:openExternal', url)
   }
 });
+
+// 跨域 / 自定义方法的 HTTP 透传（坚果云 WebDAV 备份用）
+contextBridge.exposeInMainWorld('ledgerProNet', {
+  request: (opts) => ipcRenderer.invoke('net:http', opts || {})
+});

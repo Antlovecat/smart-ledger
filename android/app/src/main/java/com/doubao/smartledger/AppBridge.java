@@ -51,6 +51,20 @@ public class AppBridge {
             String payload;
             try {
                 JSONArray args = new JSONArray(argsJson == null || argsJson.isEmpty() ? "[]" : argsJson);
+                if ("bioPrompt".equals(method)) {
+                    // 指纹框需要等用户操作，异步回调
+                    JSONObject pre = new JSONObject();
+                    activity.authBiometric((ok, msg) -> {
+                        JSONObject o = new JSONObject();
+                        try {
+                            o.put("ok", ok);
+                            if (!ok) o.put("error", msg == null || msg.isEmpty() ? "未通过验证" : msg);
+                        } catch (Exception ignored) { }
+                        ui.post(() -> activity.evalJs("window.__androidResolve&&window.__androidResolve("
+                                + id + "," + JSONObject.quote(o.toString()) + ")"));
+                    });
+                    return;
+                }
                 JSONObject out = dispatch(method, args);
                 payload = out.toString();
             } catch (Throwable t) {
@@ -69,6 +83,15 @@ public class AppBridge {
 
     private JSONObject dispatch(String method, JSONArray args) throws Exception {
         switch (method == null ? "" : method) {
+            case "bioStatus": {
+                JSONObject o = new JSONObject();
+                o.put("ok", true);
+                o.put("available", activity.biometricAvailable());
+                return o;
+            }
+            case "httpRequest":
+                return Remote.httpRequest(args.optString(0, "GET"), args.optString(1, ""),
+                        args.optString(2, ""), args.optString(3, ""));
             case "stt":
                 return voice.recognize(args.optString(0, ""));
             case "recStart":

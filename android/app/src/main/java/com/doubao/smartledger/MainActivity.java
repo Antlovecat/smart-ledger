@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.biometrics.BiometricManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -363,6 +364,67 @@ public class MainActivity extends Activity {
     // 供 Bridge 使用
     public WebView webView() {
         return web;
+    }
+
+    // ===== 指纹 / 生物识别解锁 =====
+    /** 设备是否有可用的指纹（或已录入的生物识别）；Android 8.0 以下直接返回不可用 */
+    public boolean biometricAvailable() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.hardware.biometrics.BiometricManager bm =
+                        (android.hardware.biometrics.BiometricManager) getSystemService(BiometricManager.class);
+                if (bm == null) return false;
+                int r = bm.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                return r == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+            }
+            android.hardware.fingerprint.FingerprintManager fm =
+                    (android.hardware.fingerprint.FingerprintManager) getSystemService(FINGERPRINT_SERVICE);
+            return fm != null && fm.isHardwareDetected() && fm.hasEnrolledFingerprints();
+        } catch (Throwable t) {
+            Log.e("SmartLedger", "biometricAvailable failed", t);
+            return false;
+        }
+    }
+
+    /** 弹出系统指纹框；结果通过回调返回（ok=true 表示验证通过） */
+    public void authBiometric(final java.util.function.BiConsumer<Boolean, String> cb) {
+        runOnUiThread(() -> {
+            if (!biometricAvailable()) {
+                cb.accept(false, "未录入指纹，或此设备不支持指纹解锁");
+                return;
+            }
+            try {
+                android.hardware.biometrics.BiometricPrompt.Builder builder =
+                        new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                                .setTitle("解锁记账本")
+                                .setSubtitle("验证指纹后直接进入，不必输入登录密码")
+                                .setNegativeButton("用密码登录", getMainExecutor(),
+                                        (dialog, which) -> cb.accept(false, "已取消"));
+                if (Build.VERSION.SDK_INT >= 29) {
+                    builder.setAllowedAuthenticators(
+                            android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                }
+                builder.build().authenticate(
+                        new android.os.CancellationSignal(),
+                        getMainExecutor(),
+                        new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(
+                                    android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                                cb.accept(true, "");
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, CharSequence errString) {
+                                cb.accept(false, String.valueOf(errString));
+                            }
+                        });
+            } catch (Throwable t) {
+                Log.e("SmartLedger", "authBiometric failed", t);
+                cb.accept(false, "无法调起指纹验证：" + t.getMessage());
+            }
+        });
     }
 }
 
