@@ -126,6 +126,11 @@
     '.lp-acct-editbar{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:9992;display:none;align-items:center;gap:12px;padding:9px 14px;border-radius:999px;background:rgba(15,23,42,.94);color:#fff;font-size:12px;box-shadow:0 10px 30px rgba(15,23,42,.3);white-space:nowrap;max-width:calc(100vw - 24px);}',
     'body.lp-acct-edit .lp-acct-editbar{display:flex;}',
     '@media(min-width:769px){.lp-acct-editbar{bottom:26px;}}',
+    '.lp-acct-manage{height:32px;padding:0 12px;margin-right:8px;border-radius:8px;border:1px solid rgba(13,148,136,.35);background:#fff;color:#0f766e;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;}',
+    '.lp-acct-manage:hover{background:rgba(13,148,136,.08);}',
+    'body.lp-acct-edit .lp-acct-manage{display:none!important;}',
+    'body.lp-acct-edit .lp-account-card,body.lp-acct-edit .lp-svg-card{cursor:grab;}',
+    'body.lp-acct-edit .lp-acct-dragging{cursor:grabbing;}',
     '.lp-acct-editbar b{font-weight:700;}',
     '.lp-acct-editbar button{height:28px;padding:0 12px;border-radius:999px;border:0;background:#0d9488;color:#fff;font-size:12px;font-weight:700;}',
     '.lp-acct-dragging{opacity:.92;transform:scale(1.02);box-shadow:0 14px 34px rgba(15,23,42,.2);z-index:20;}',
@@ -480,6 +485,24 @@
     ensureBar();
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { }
   }
+
+  /* 桌面端没有长按习惯，给一个看得见的「编辑排序」入口 */
+  function ensureManageBtn() {
+    if (window.innerWidth < 769) return;
+    var toggles = [].slice.call(document.querySelectorAll('button')).filter(function (b) {
+      return /^(卡片模式|列表模式)$/.test((b.textContent || '').trim());
+    });
+    if (!toggles.length) return;
+    var box = toggles[0].parentElement;
+    if (!box || box.querySelector('.lp-acct-manage')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lp-acct-manage';
+    btn.textContent = '编辑排序';
+    btn.title = '进入编辑模式：拖动卡片调整顺序，可折叠 / 隐藏 / 编辑 / 归档 / 删除';
+    btn.addEventListener('click', function (e) { e.stopPropagation(); enterEdit(); });
+    box.insertBefore(btn, box.firstChild);
+  }
   function exitEdit() {
     if (!editMode) return;
     editMode = false;
@@ -630,6 +653,9 @@
   document.addEventListener('touchmove', function (e) {
     if ((dragCard || lpTimer) && e.cancelable) e.preventDefault();
   }, { passive: false });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && editMode) exitEdit();
+  }, true);
   window.__lpAccDebug = { enter: enterEdit, exit: exitEdit, state: function () { return { edit: editMode, drag: !!dragCard, timer: !!lpTimer }; } };
 
   /* 原生卡片的「删除」用我们自己的二次确认，避免在手机上点了没反应 */
@@ -683,6 +709,7 @@
         return;
       }
       renderSection(false);
+      ensureManageBtn();
     } catch (err) {
       window.__lpAccErr = (err && err.message || String(err)) + ' @ ' + (err && err.stack || '').split('\n')[1];
     }

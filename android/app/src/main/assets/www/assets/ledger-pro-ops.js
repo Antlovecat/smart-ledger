@@ -289,7 +289,7 @@
     '.lp-undo-pill:active{transform:scale(.97);}',
     '.lp-undo-pill i{font-style:normal;font-size:13px;}',
     '.lp-undo-pill span{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#334155;}',
-    '@media(min-width:769px){.lp-undo-pill{bottom:24px;right:24px;}}',
+    '@media(min-width:769px){.lp-undo-pill{bottom:24px;left:24px;right:auto;}}',
     '.lp-undo-mask{position:fixed;inset:0;z-index:9995;background:rgba(15,23,42,.38);display:flex;align-items:flex-end;justify-content:center;}',
     '@media(min-width:769px){.lp-undo-mask{align-items:center;}}',
     '.lp-undo-sheet{width:100%;max-width:440px;max-height:74vh;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:16px 16px 20px;box-shadow:0 -10px 40px rgba(15,23,42,.2);}',
@@ -475,6 +475,17 @@
   setTimeout(tick, 400);
   window.addEventListener('popstate', function () { setTimeout(tick, 260); });
   document.addEventListener('click', onDeleteClick, true);
+
+  /* 桌面端：Ctrl/⌘ + Z 撤销最近一步（输入框内不拦截） */
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 'z') return;
+    var el = e.target;
+    if (el && el.closest && el.closest('input,textarea,select,[contenteditable="true"]')) return;
+    var arr = loadHist();
+    if (!arr.length) return;
+    e.preventDefault();
+    applyUndo(arr[0]);
+  }, true);
 
   /* 供其它侧车复用 */
   window.__lpOps = {
