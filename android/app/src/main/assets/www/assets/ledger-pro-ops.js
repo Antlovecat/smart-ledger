@@ -305,9 +305,10 @@
     '.lp-undo-foot button{border:0;background:transparent;color:#64748b;font-size:12px;padding:6px;}',
     '.lp-undo-foot .close{color:#0f766e;font-weight:600;}',
     '.lp-dock-toggle{display:none;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:1px solid #dde6f4;background:rgba(255,255,255,.96);color:#33507a;font-size:18px;line-height:1;box-shadow:0 4px 14px rgba(23,43,77,.16);cursor:pointer;}',
+    '.lp-dock.lp-dock-min .lp-dock-btn{display:none!important;}',
+    '.lp-dock.lp-dock-min .lp-dock-toggle{display:flex;}',
     '@media(max-width:768px){',
     '.lp-dock-toggle{display:flex;}',
-    '.lp-dock.lp-dock-min .lp-dock-btn{display:none!important;}',
     '}',
     'body.lp-acct-edit .lp-dock{display:none!important;}',
     'body.lp-acct-edit .lp-original-action{display:inline-flex!important;}',
@@ -457,14 +458,31 @@
     t.addEventListener('click', function (e) {
       e.stopPropagation();
       dock.classList.toggle('lp-dock-min');
+      dock.dataset.lpManual = dock.classList.contains('lp-dock-min') ? 'min' : 'open';
     });
     dock.appendChild(t);
     if (window.innerWidth <= 768) dock.classList.add('lp-dock-min');
   }
 
+  /* 电脑端流水页：工具坞会压住表格右侧的删除图标，进页面自动收成「⋯」，用户手动展开后不再强制收起 */
+  function autoMinDock() {
+    var dock = document.querySelector('.lp-dock');
+    if (!dock) return;
+    var onTx = /^\/transactions/.test(location.pathname);
+    var wide = window.innerWidth > 768;
+    if (wide && onTx && dock.dataset.lpManual !== 'open') {
+      if (!dock.classList.contains('lp-dock-min')) { dock.classList.add('lp-dock-min'); dock.dataset.lpAuto = '1'; }
+    } else if (dock.dataset.lpAuto === '1') {
+      dock.classList.remove('lp-dock-min');
+      delete dock.dataset.lpAuto;
+      if (!onTx || !wide) delete dock.dataset.lpManual;
+    }
+  }
+
   function tick() {
     ensureCss();
     ensureDock();
+    autoMinDock();
     decorateTable();
     decorateConfirm();
     if (!pill) ensurePill();
