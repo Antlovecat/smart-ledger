@@ -324,7 +324,7 @@
       var btn = e.target.closest('button[data-act]');
       if (!btn || !selected) return;
       var act = btn.getAttribute('data-act');
-      if (act === 'done') { stopEdit(); decorate(); return; }
+      if (act === 'done') { stopEdit(); return; }
       if (act === 'hide') {
         var hid = idOf(selected);
         stopEdit();
@@ -426,6 +426,29 @@
     document.documentElement.classList.remove('lp-dash-mode');
     setDraggable(false);
     clearDropMarks();
+    // 手机上拖拽结束时可能收不到 dragend，残留的半透明状态在这里清掉
+    cards().forEach(function (c) {
+      c.classList.remove('lp-dash-dragging');
+      c.classList.remove('lp-dash-drop');
+      c.classList.remove('lp-dash-selected');
+      c.style.opacity = '';
+      c.style.filter = '';
+    });
+    var g = grid();
+    if (g) { void g.offsetHeight; }
+    refreshAll();
+  }
+
+  function refreshAll() {
+    [].slice.call(document.querySelectorAll('.lp-dash-dragging,.lp-dash-drop')).forEach(function (c) {
+      c.classList.remove('lp-dash-dragging');
+      c.classList.remove('lp-dash-drop');
+    });
+    cards().forEach(function (c) {
+      if (c.style.opacity) c.style.opacity = '';
+      if (c.style.filter) c.style.filter = '';
+    });
+    decorate();
   }
 
   function startEdit(card) {

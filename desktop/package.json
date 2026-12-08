@@ -1,6 +1,6 @@
 {
   "name": "smart-ledger-offline",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "智能记账本（离线本地版）",
   "main": "main.js",
   "author": "Doubao",

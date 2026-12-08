@@ -304,16 +304,21 @@
 
   function applyOrder(box) {
     var order = loadOrder();
-    if (!order.length) return;
     var cards = cardsIn(box);
     if (!cards.length) return;
+    var PIN_TOP = '界面与功能入口';
     var map = {};
     cards.forEach(function (c) { var k = cardKey(c); if (k) map[k] = c; });
     var keys = cards.map(cardKey);
     var wanted = order.filter(function (k) { return map[k]; });
     keys.forEach(function (k) { if (wanted.indexOf(k) < 0 && map[k]) wanted.push(k); });
-    if (wanted.join('|') === keys.join('|')) return;
-    wanted.forEach(function (k) { if (map[k]) box.appendChild(map[k]); });
+    wanted = wanted.filter(function (k) { return k !== PIN_TOP; });
+    if (map[PIN_TOP]) wanted.unshift(PIN_TOP);
+    if (wanted.join('|') !== keys.join('|')) {
+      wanted.forEach(function (k) { if (map[k]) box.appendChild(map[k]); });
+    }
+    var about = box.querySelector('.lp-about-card');
+    if (about) box.appendChild(about);
   }
 
   function saveBoxOrder(box) {
@@ -335,7 +340,7 @@
   }
   function applyHidden(box) {
     if (!box) return;
-    var hidden = readHidden();
+    var hidden = readHidden().filter(function (k) { return k !== '界面与功能入口'; });
     cardsIn(box).forEach(function (card) {
       var key = cardKey(card);
       card.classList.toggle('lp-set-hidden', !!key && hidden.indexOf(key) >= 0);

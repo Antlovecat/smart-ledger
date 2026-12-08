@@ -1,66 +1,131 @@
-/* 储值卡：建卡 / 充值 / 消费（金额或次数）/ 详情 / 到期提醒
- * 账户里新增 type=other 的账户，附加 sv 字段；余额由流水推导，次数单独记账。
+/* 储值卡（v1.2.2）
+ * 设计要点：
+ * 1) 储值卡只是普通账户 + 一份独立元数据（次数/有效期/联系方式/已用次数），
+ *    元数据单独存 key，不与应用主数据混写，避免触发应用锁或数据被覆盖。
+ * 2) 创建走应用原生「新增账户」流程（新增账户下拉里的第四项「储值卡账户」），
+ *    创建过程完全由 React 负责 -> 不会弹登录/隐私密码页。
+ * 3) 消费走应用原生「记一笔」流程：在弹窗内注入储值卡面板，
+ *    按次数时自动把金额折算好，确认记账后累加已用次数。
  */
 (function () {
   "use strict";
   if (window.__lpSvReady) return;
   window.__lpSvReady = true;
 
+  var META_KEY = "ledgerpro:sv-meta-v1";
   var DATA_KEY = "__miaoda___global____:__app_pac_all_data_v1";
   var CSS_ID = "lp-sv-css";
 
-  function uid(p) {
-    return (p || "sv_") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  /* ---------------- 存储 ---------------- */
+  function readMeta() {
+    try {
+      var o = JSON.parse(localStorage.getItem(META_KEY) || "{}");
+      return o && typeof o === "object" ? o : {};
+    } catch (e) { return {}; }
   }
-  function today() {
-    var d = new Date();
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  function writeMeta(o) {
+    try { localStorage.setItem(META_KEY, JSON.stringify(o)); } catch (e) {}
   }
-  function nowIso() { return new Date().toISOString(); }
-  function nowHM() { var d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
-
   function readData() {
     try { return JSON.parse(localStorage.getItem(DATA_KEY) || "{}") || {}; } catch (e) { return {}; }
   }
-  function writeData(d) {
-    try { localStorage.setItem(DATA_KEY, JSON.stringify(d)); return true; } catch (e) { return false; }
+  function accounts() { return (readData().accounts || []); }
+  function byId(id) {
+    return accounts().filter(function (a) { return a.id === id; })[0] || null;
   }
-
-  function accounts(d) { return (d.accounts || []); }
-  function svCards(d) {
-    return accounts(d).filter(function (a) { return a && a.sv && typeof a.sv === "object"; });
-  }
-  function txOf(d) { return (d.transactions || []); }
-
-  function balanceOf(acc, txs) {
-    var b = Number(acc.initialBalance || 0);
-    (txs || []).forEach(function (t) {
-      if (t.accountId !== acc.id) return;
-      if (t.date && acc.initialBalanceDate && t.date < acc.initialBalanceDate) return;
-      b += (t.type === "income" || t.type === "transfer_in") ? Number(t.amount || 0) : -Number(t.amount || 0);
+  function cards() {
+    var m = readMeta();
+    return accounts().filter(function (a) { return a && m[a.id]; }).map(function (a) {
+      var sv = m[a.id] || {};
+      return {
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        balance: Number(a.balance || 0),
+        times: Number(sv.times || 0),
+        used: Number(sv.used || 0),
+        totalAmount: Number(sv.totalAmount || 0),
+        phone: sv.phone || "",
+        expire: sv.expire || "",
+        autoTodo: !!sv.autoTodo
+      };
     });
-    return b;
   }
+  function leftTimes(c) { return Math.max(0, Number(c.times || 0) - Number(c.used || 0)); }
+  function unitPrice(c) {
+    if (!c.times) return 0;
+    var total = c.totalAmount > 0 ? c.totalAmount : 0;
+    return total > 0 ? total / c.times : 0;
+  }
+  function unitOf(c) {
+    var up = unitPrice(c);
+    if (up > 0) return up;
+    // 未登记总额时，用「当前余额 + 已消费」估算单次价格
+    return c.times ? Math.max(0, c.balance) / Math.max(1, leftTimes(c)) : 0;
+  }
+  function daysLeft(expire) {
+    if (!expire) return null;
+    var t = new Date(expire + "T23:59:59").getTime() - Date.now();
+    return isNaN(t) ? null : Math.ceil(t / 86400000);
+  }
+  function fmt(n) { return (Math.round(Number(n || 0) * 100) / 100).toFixed(2); }
 
+  /* ---------------- 通用工具 ---------------- */
+  function el(html) {
+    var d = document.createElement("div");
+    d.innerHTML = (html || "").trim();
+    return d.firstElementChild;
+  }
+  function vis(e) { return !!(e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length)); }
+  function realClick(e) {
+    if (!e) return;
+    var r = e.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    e.dispatchEvent(new PointerEvent("pointerdown", o));
+    e.dispatchEvent(new MouseEvent("mousedown", o));
+    e.dispatchEvent(new PointerEvent("pointerup", o));
+    e.dispatchEvent(new MouseEvent("mouseup", o));
+    e.dispatchEvent(new MouseEvent("click", o));
+  }
+  function setInput(input, val) {
+    if (!input) return;
+    var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    if (desc && desc.set) desc.set.call(input, String(val));
+    else input.value = String(val);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function chooseOption(trigger, match) {
+    if (!trigger) return;
+    realClick(trigger);
+    setTimeout(function () {
+      var opts = [].slice.call(document.querySelectorAll('[role="option"]'));
+      var hit = opts.filter(function (o) { return match(o.textContent || ""); })[0];
+      if (hit) realClick(hit);
+    }, 220);
+  }
   function toast(msg) {
-    var t = document.createElement("div");
-    t.textContent = msg;
-    t.style.cssText = "position:fixed;left:50%;bottom:80px;transform:translateX(-50%);max-width:80vw;background:rgba(17,24,39,.94);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:2147483200;box-shadow:0 8px 24px rgba(0,0,0,.28);line-height:1.5";
+    var t = document.getElementById("lp-sv-toast");
+    if (t) t.remove();
+    t = el('<div id="lp-sv-toast">' + msg + "</div>");
     document.body.appendChild(t);
-    setTimeout(function () { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(function () { t.remove(); }, 340); }, 2200);
+    setTimeout(function () {
+      t.style.opacity = "0";
+      setTimeout(function () { t.remove(); }, 320);
+    }, 2400);
   }
 
+  /* ---------------- 样式 ---------------- */
   function ensureCss() {
     if (document.getElementById(CSS_ID)) return;
     var s = document.createElement("style");
     s.id = CSS_ID;
     s.textContent = [
-      ".lp-sv-panel{margin:0 0 18px;border:1px solid #e5e7eb;border-radius:14px;background:#fff;padding:14px 16px;box-shadow:0 2px 10px rgba(15,23,42,.04)}",
+      "#lp-sv-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);max-width:84vw;background:rgba(17,24,39,.94);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;line-height:1.5;z-index:2147483200;box-shadow:0 8px 24px rgba(0,0,0,.28);transition:opacity .3s}",
+      ".lp-sv-panel{margin:0 0 16px;border:1px solid #e5e7eb;border-radius:14px;background:#fff;padding:14px 16px;box-shadow:0 2px 10px rgba(15,23,42,.04)}",
       ".lp-sv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}",
       ".lp-sv-title{font-size:15px;font-weight:700;color:#111827}",
       ".lp-sv-sub{font-size:11px;color:#6b7280;margin-top:2px;line-height:1.5}",
-      ".lp-sv-add{flex:0 0 auto;white-space:nowrap;height:30px;padding:0 12px;border-radius:8px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-size:12px;font-weight:600;cursor:pointer}",
-      "@media (max-width:560px){.lp-sv-panel{margin:0 0 12px;padding:12px 13px;border-radius:12px}.lp-sv-title{font-size:14px}.lp-sv-sub{font-size:10.5px}.lp-sv-add{height:28px;padding:0 10px;font-size:11.5px}.lp-sv-money{font-size:14px}}",
       ".lp-sv-list{display:flex;flex-direction:column;gap:9px}",
       ".lp-sv-card{border:1px solid #e8eef7;border-radius:11px;padding:11px 13px;background:#fbfdff}",
       ".lp-sv-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}",
@@ -72,389 +137,412 @@
       ".lp-sv-btn{height:27px;padding:0 11px;border-radius:7px;border:1px solid #d7e2ee;background:#fff;color:#334155;font-size:12px;cursor:pointer}",
       ".lp-sv-btn.primary{border-color:#0d9488;background:#0d9488;color:#fff}",
       ".lp-sv-empty{padding:14px;text-align:center;color:#94a3b8;font-size:12px;border:1px dashed #dbe4f0;border-radius:10px}",
-      ".lp-sv-mask{position:fixed;inset:0;background:rgba(15,23,42,.42);z-index:2147483300;display:flex;align-items:center;justify-content:center;padding:16px}",
-      ".lp-sv-modal{width:100%;max-width:420px;max-height:86vh;overflow:auto;background:#fff;border-radius:16px;padding:16px 16px 14px;box-shadow:0 20px 50px rgba(15,23,42,.3)}",
-      ".lp-sv-mtitle{font-size:16px;font-weight:700;color:#111827;margin-bottom:12px}",
-      ".lp-sv-field{margin-bottom:11px}",
-      ".lp-sv-label{font-size:12px;color:#475569;margin-bottom:5px;font-weight:600}",
-      ".lp-sv-input,.lp-sv-select{width:100%;box-sizing:border-box;height:38px;border:1px solid #d1d5db;border-radius:9px;padding:0 10px;font-size:13px;color:#111827;background:#fff;outline:none}",
-      ".lp-sv-row2{display:flex;gap:9px}.lp-sv-row2>*{flex:1 1 0;min-width:0}",
-      ".lp-sv-tip{font-size:11px;color:#6b7280;line-height:1.6;margin:2px 0 10px}",
-      ".lp-sv-foot{display:flex;gap:9px;justify-content:flex-end;margin-top:14px}",
-      ".lp-sv-foot button{height:36px;padding:0 16px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid #d7e2ee;background:#fff;color:#334155}",
-      ".lp-sv-foot button.primary{background:#0d9488;border-color:#0d9488;color:#fff}",
-      ".lp-sv-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;margin:6px 8px 0 0;border-radius:999px;border:1px solid rgba(13,148,136,.4);background:rgba(13,148,136,.08);color:#0f766e;font-size:12px;font-weight:600;cursor:pointer}",
-      ".lp-sv-rem{margin:0 0 12px;padding:10px 12px;border-radius:11px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:12px;line-height:1.7}"
+      ".lp-sv-rem{margin:0 0 12px;padding:10px 12px;border-radius:11px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:12px;line-height:1.7}",
+      "@media (max-width:560px){.lp-sv-panel{margin:0 0 12px;padding:12px 13px;border-radius:12px}.lp-sv-title{font-size:14px}.lp-sv-sub{font-size:10.5px}.lp-sv-money{font-size:14px}}",
+      /* 新增账户弹窗里的储值卡字段 */
+      ".lp-sv-form{margin-top:4px;padding:10px 12px;border:1px dashed rgba(13,148,136,.45);border-radius:10px;background:rgba(13,148,136,.045)}",
+      ".lp-sv-form-t{font-size:12px;font-weight:700;color:#0f766e;margin-bottom:8px}",
+      ".lp-sv-form label{display:block;font-size:11px;color:#475569;margin:6px 0 3px;font-weight:600}",
+      ".lp-sv-form input[type=text],.lp-sv-form input[type=number],.lp-sv-form input[type=date]{width:100%;box-sizing:border-box;height:34px;border:1px solid #d1d5db;border-radius:8px;padding:0 9px;font-size:13px;background:#fff}",
+      ".lp-sv-form .lp-sv-two{display:flex;gap:8px}.lp-sv-form .lp-sv-two>div{flex:1 1 0;min-width:0}",
+      ".lp-sv-form .lp-sv-ck{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11.5px;color:#475569}",
+      /* 记一笔弹窗里的储值卡面板 */
+      ".lp-sv-use{margin:0 0 10px;padding:10px 12px;border:1px solid rgba(13,148,136,.35);border-radius:11px;background:rgba(13,148,136,.05)}",
+      ".lp-sv-use-t{font-size:12px;font-weight:700;color:#0f766e;margin-bottom:8px}",
+      ".lp-sv-use select{height:34px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;padding:0 8px;width:100%;box-sizing:border-box}",
+      ".lp-sv-use .lp-sv-use-line{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}",
+      ".lp-sv-use .lp-sv-use-line>*{flex:1 1 90px;min-width:0}",
+      ".lp-sv-use button{height:34px;border:0;border-radius:8px;background:#0d9488;color:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto;padding:0 14px}",
+      ".lp-sv-use-hint{font-size:11px;color:#64748b;margin-top:7px;line-height:1.6}",
+      /* 手机加号里的入口 */
+      ".lp-sv-entry{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:12px 14px;border:1px solid #dbe4f0;border-radius:12px;background:#fff;font-size:14px;color:#111827;text-align:left;cursor:pointer}",
+      ".lp-sv-entry .ico{font-size:18px}.lp-sv-entry small{display:block;color:#94a3b8;font-size:11px;margin-top:2px}"
     ].join("\n");
     document.head.appendChild(s);
   }
 
-  function el(html) {
-    var d = document.createElement("div");
-    d.innerHTML = html.trim();
-    return d.firstElementChild;
-  }
-
-  function modal(title, bodyHtml, onOk, okText) {
-    var mask = el('<div class="lp-sv-mask"><div class="lp-sv-modal">' +
-      '<div class="lp-sv-mtitle">' + title + '</div>' + bodyHtml +
-      '<div class="lp-sv-foot"><button data-a="cancel">取消</button><button class="primary" data-a="ok">' + (okText || "确定") + '</button></div>' +
-      '</div></div>');
-    document.body.appendChild(mask);
-    mask.addEventListener("click", function (e) {
-      if (e.target === mask) { mask.remove(); return; }
-      var b = e.target.closest("button[data-a]");
-      if (!b) return;
-      if (b.getAttribute("data-a") === "cancel") { mask.remove(); return; }
-      if (onOk && onOk(mask) === false) return;
-      mask.remove();
-    });
-    return mask;
-  }
-
-  function optionList(list, valueKey, labelKey) {
-    return list.map(function (x) {
-      return '<option value="' + x[valueKey] + '">' + x[labelKey] + '</option>';
-    }).join("");
-  }
-
-  /* ---------------- 业务 ---------------- */
-
-  function createCard(opts) {
-    var d = readData();
-    d.accounts = d.accounts || [];
-    d.transactions = d.transactions || [];
-    var id = uid("sv_");
-    var sortIndex = 10;
-    d.accounts.forEach(function (a) { sortIndex = Math.max(sortIndex, Number(a.sortIndex || 0) + 10); });
-    var acc = {
-      id: id,
-      name: opts.store,
-      type: "other",
-      initialBalance: 0,
-      balance: 0,
-      initialBalanceDate: today(),
-      sortIndex: sortIndex,
-      isHidden: false,
-      note: opts.note || "",
-      sv: {
-        store: opts.store,
-        phone: opts.phone || "",
-        expire: opts.expire || "",
-        totalAmount: Number(opts.amount || 0),
-        totalTimes: Number(opts.times || 0),
-        usedTimes: 0,
-        autoTodo: !!opts.autoTodo
-      }
-    };
-    d.accounts.push(acc);
-    if (opts.fromAccountId && Number(opts.amount) > 0) {
-      var t = nowIso(), tid = uid("trf_");
-      d.transactions.push({
-        id: uid("t_"), date: today(), time: nowHM(), type: "transfer_out", category: "转账", amount: Number(opts.amount),
-        accountId: opts.fromAccountId, merchant: opts.store, item: "转入储值卡", note: "", transferId: tid,
-        source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-      });
-      d.transactions.push({
-        id: uid("t_"), date: today(), time: nowHM(), type: "transfer_in", category: "转账", amount: Number(opts.amount),
-        accountId: id, merchant: opts.store, item: "开卡充值", note: "", transferId: tid,
-        source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-      });
-    }
-    d.accounts = d.accounts.map(function (a) { return Object.assign({}, a, { balance: balanceOf(a, d.transactions) }); });
-    writeData(d);
-    return acc;
-  }
-
-  function recharge(cardId, amount, fromId) {
-    var d = readData();
-    var acc = (d.accounts || []).filter(function (a) { return a.id === cardId; })[0];
-    if (!acc) return false;
-    var t = nowIso(), tid = uid("trf_");
-    d.transactions = d.transactions || [];
-    d.transactions.push({
-      id: uid("t_"), date: today(), time: nowHM(), type: "transfer_out", category: "转账", amount: Number(amount),
-      accountId: fromId, merchant: acc.name, item: "储值卡充值", note: "", transferId: tid,
-      source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-    });
-    d.transactions.push({
-      id: uid("t_"), date: today(), time: nowHM(), type: "transfer_in", category: "转账", amount: Number(amount),
-      accountId: cardId, merchant: acc.name, item: "储值卡充值", note: "", transferId: tid,
-      source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-    });
-    acc.sv.totalAmount = Number(acc.sv.totalAmount || 0) + Number(amount);
-    d.accounts = d.accounts.map(function (a) { return Object.assign({}, a, { balance: balanceOf(a, d.transactions) }); });
-    writeData(d);
-    return true;
-  }
-
-  function consumeAmount(cardId, amount, note, category) {
-    var d = readData();
-    var acc = (d.accounts || []).filter(function (a) { return a.id === cardId; })[0];
-    if (!acc) return false;
-    d.transactions = d.transactions || [];
-    d.transactions.push({
-      id: uid("t_"), date: today(), time: nowHM(), type: "expense", category: category || "其他", amount: Number(amount),
-      accountId: cardId, merchant: acc.name, item: note || "储值卡消费", note: note || "",
-      source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-    });
-    d.accounts = d.accounts.map(function (a) { return Object.assign({}, a, { balance: balanceOf(a, d.transactions) }); });
-    writeData(d);
-    return true;
-  }
-
-  function consumeTimes(cardId, times, note) {
-    var d = readData();
-    var acc = (d.accounts || []).filter(function (a) { return a.id === cardId; })[0];
-    if (!acc) return false;
-    var total = Number(acc.sv.totalTimes || 0);
-    var used = Number(acc.sv.usedTimes || 0);
-    var left = Math.max(0, total - used);
-    if (times > left) return false;
-    var unit = total > 0 ? Number(acc.sv.totalAmount || 0) / total : 0;
-    acc.sv.usedTimes = used + times;
-    d.transactions = d.transactions || [];
-    d.transactions.push({
-      id: uid("t_"), date: today(), time: nowHM(), type: "expense", category: "其他", amount: Number((unit * times).toFixed(2)),
-      accountId: cardId, merchant: acc.name, item: (note || "储值卡消费") + " · " + times + "次", note: note || "",
-      source: "manual", createdAt: nowIso(), updatedAt: nowIso()
-    });
-    d.accounts = d.accounts.map(function (a) { return Object.assign({}, a, { balance: balanceOf(a, d.transactions) }); });
-    writeData(d);
-    return true;
-  }
-
-  function daysLeft(expire) {
-    if (!expire) return null;
-    var t = new Date(expire + "T23:59:59").getTime() - Date.now();
-    if (isNaN(t)) return null;
-    return Math.ceil(t / 86400000);
-  }
-
-  function reload() {
-    try {
-      sessionStorage.setItem("ledgerpro:auto-login", "1");
-      sessionStorage.setItem("ledgerpro:unlocked", "1");
-    } catch (e) {}
-    location.reload();
-  }
-
-  /* ---------------- 弹窗 ---------------- */
-
-  function openCreate() {
-    ensureCss();
-    var d = readData();
-    var sources = accounts(d).filter(function (a) { return a.type !== "credit_card"; });
-    modal("新建储值卡",
-      '<div class="lp-sv-tip">储值卡会作为独立账户出现在账户管理里，充值时从所选账户转出，余额自动扣减。</div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">店名</div><input class="lp-sv-input" data-f="store" placeholder="例如：街角理发店"></div>' +
-      '<div class="lp-sv-row2"><div class="lp-sv-field"><div class="lp-sv-label">联系方式</div><input class="lp-sv-input" data-f="phone" placeholder="选填"></div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">有效期至</div><input class="lp-sv-input" type="date" data-f="expire"></div></div>' +
-      '<div class="lp-sv-row2"><div class="lp-sv-field"><div class="lp-sv-label">储值金额（元）</div><input class="lp-sv-input" type="number" min="0" step="0.01" data-f="amount" value="300"></div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">可用次数</div><input class="lp-sv-input" type="number" min="0" step="1" data-f="times" value="12"></div></div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">充值来源账户</div><select class="lp-sv-select" data-f="from">' + optionList(sources, "id", "name") + "</select></div>" +
-      '<div class="lp-sv-field"><label style="font-size:12px;color:#475569"><input type="checkbox" data-f="todo" checked> 到期前在待办事项里提醒</label></div>',
-      function (m) {
-        var g = function (k) { var n = m.querySelector('[data-f="' + k + '"]'); return n ? n.value.trim() : ""; };
-        var store = g("store");
-        if (!store) { toast("请填写店名"); return false; }
-        createCard({
-          store: store, phone: g("phone"), expire: g("expire"),
-          amount: g("amount"), times: g("times"),
-          fromAccountId: g("from"), autoTodo: m.querySelector('[data-f="todo"]').checked
-        });
-        toast("储值卡已创建");
-        setTimeout(reload, 500);
-      }, "创建");
-  }
-
-  function openRecharge(cardId) {
-    ensureCss();
-    var d = readData();
-    var acc = svCards(d).filter(function (a) { return a.id === cardId; })[0];
-    if (!acc) return;
-    var sources = accounts(d).filter(function (a) { return a.id !== cardId && a.type !== "credit_card"; });
-    modal("给「" + acc.name + "」充值",
-      '<div class="lp-sv-field"><div class="lp-sv-label">充值金额（元）</div><input class="lp-sv-input" type="number" min="0" step="0.01" data-f="amount" placeholder="100"></div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">从哪个账户转出</div><select class="lp-sv-select" data-f="from">' + optionList(sources, "id", "name") + "</select></div>" +
-      '<div class="lp-sv-tip">会生成一条转账流水（转出 + 转入），储值卡余额与总额同步增加。</div>',
-      function (m) {
-        var amount = Number(m.querySelector('[data-f="amount"]').value);
-        var from = m.querySelector('[data-f="from"]').value;
-        if (!(amount > 0)) { toast("请输入充值金额"); return false; }
-        recharge(cardId, amount, from);
-        toast("已充值 ¥" + amount.toFixed(2));
-        setTimeout(reload, 500);
-      }, "充值");
-  }
-
-  function openConsume(cardId) {
-    ensureCss();
-    var d = readData();
-    var cards = svCards(d);
-    if (!cards.length) { toast("还没有储值卡"); return; }
-    var acc = cardId ? cards.filter(function (a) { return a.id === cardId; })[0] : cards[0];
-    if (!acc) acc = cards[0];
-    var bal = balanceOf(acc, txOf(d));
-    var left = Math.max(0, Number(acc.sv.totalTimes || 0) - Number(acc.sv.usedTimes || 0));
-    modal("储值卡消费",
-      '<div class="lp-sv-field"><div class="lp-sv-label">选择储值卡</div><select class="lp-sv-select" data-f="card">' + optionList(cards, "id", "name") + "</select></div>" +
-      '<div class="lp-sv-field"><div class="lp-sv-label">消费方式</div><select class="lp-sv-select" data-f="mode"><option value="amount">按金额</option>' +
-      (Number(acc.sv.totalTimes || 0) > 0 ? '<option value="times">按次数</option>' : "") + "</select></div>" +
-      '<div class="lp-sv-field"><div class="lp-sv-label">数量</div><input class="lp-sv-input" type="number" min="0" step="0.01" data-f="value" placeholder="金额或次数"></div>' +
-      '<div class="lp-sv-field"><div class="lp-sv-label">备注</div><input class="lp-sv-input" data-f="note" placeholder="剪发 / 洗车等，选填"></div>' +
-      '<div class="lp-sv-tip" data-hint>当前余额 ¥' + bal.toFixed(2) + "，剩余 " + left + " 次</div>",
-      function (m) {
-        var cid = m.querySelector('[data-f="card"]').value;
-        var mode = m.querySelector('[data-f="mode"]').value;
-        var v = Number(m.querySelector('[data-f="value"]').value);
-        var note = m.querySelector('[data-f="note"]').value.trim();
-        if (!(v > 0)) { toast("请输入数量"); return false; }
-        var ok = mode === "times" ? consumeTimes(cid, v, note) : consumeAmount(cid, v, note);
-        if (!ok) { toast("次数不足，请检查剩余次数"); return false; }
-        toast(mode === "times" ? "已记录消费 " + v + " 次" : "已记录消费 ¥" + v.toFixed(2));
-        setTimeout(reload, 500);
-      }, "记一笔");
-    var sel = document.querySelector(".lp-sv-modal select[data-f='card']");
-    if (sel && acc.id) sel.value = acc.id;
-  }
-
-  function openDetail(cardId) {
-    ensureCss();
-    var d = readData();
-    var acc = svCards(d).filter(function (a) { return a.id === cardId; })[0];
-    if (!acc) return;
-    var bal = balanceOf(acc, txOf(d));
-    var left = Math.max(0, Number(acc.sv.totalTimes || 0) - Number(acc.sv.usedTimes || 0));
-    var dl = daysLeft(acc.sv.expire);
-    modal("「" + acc.name + "」详情",
-      '<div class="lp-sv-meta" style="font-size:12.5px;line-height:2">' +
-      "<div>店名：" + acc.name + "</div>" +
-      "<div>联系方式：" + (acc.sv.phone || "未填写") + "</div>" +
-      "<div>有效期：" + (acc.sv.expire || "未设置") + (dl === null ? "" : "（剩余 " + dl + " 天）") + "</div>" +
-      "<div>储值总额：¥" + Number(acc.sv.totalAmount || 0).toFixed(2) + "</div>" +
-      "<div>当前余额：<b style='color:#0f766e'>¥" + bal.toFixed(2) + "</b></div>" +
-      "<div>可用次数：" + Number(acc.sv.totalTimes || 0) + " 次，已用 " + Number(acc.sv.usedTimes || 0) + " 次，剩余 <b style='color:#0f766e'>" + left + "</b> 次</div>" +
-      "<div>单次折合：¥" + (Number(acc.sv.totalTimes || 0) > 0 ? (Number(acc.sv.totalAmount || 0) / Number(acc.sv.totalTimes)).toFixed(2) : "—") + "</div>" +
-      "</div>",
-      function () { return true; }, "知道了");
-  }
-
-  /* ---------------- 账户页面板 ---------------- */
-
-  function accountPage() {
-    var h1 = [].slice.call(document.querySelectorAll("h1")).filter(function (h) { return (h.textContent || "").trim() === "账户管理"; })[0];
-    if (!h1) return false;
-    return true;
-  }
-
-  function relabelCards(cards) {
-    if (!cards.length) return;
-    var names = cards.map(function (a) { return a.name; });
-    [].slice.call(document.querySelectorAll(".lp-account-card")).forEach(function (c) {
-      var txt = (c.innerText || "");
-      var hit = names.some(function (n) { return txt.indexOf(n) > -1; });
-      if (!hit) return;
-      [].slice.call(c.querySelectorAll("span,div")).forEach(function (s) {
-        if (s.children.length === 0 && (s.textContent || "").trim() === "其他") s.textContent = "储值卡";
-      });
-    });
+  /* ---------------- 账户页：储值卡面板（只做展示与入口） ---------------- */
+  function isAccountPage() {
+    return !!document.querySelector('a[href="/accounts"].bg-primary, a[href="/accounts"][aria-current], a[href="/accounts"]') &&
+      /账户管理/.test((document.querySelector("h1") || {}).textContent || "");
   }
 
   function renderPanel() {
-    if (!accountPage()) return;
+    if (!/账户管理/.test((document.querySelector("h1") || {}).textContent || "")) return;
     var main = document.querySelector("main");
-    if (!main) return;
-    var wrap = main.firstElementChild;
+    var wrap = main && main.firstElementChild;
     if (!wrap) return;
     ensureCss();
+    var list = cards();
     var panel = wrap.querySelector(".lp-sv-panel");
-    var d = readData();
-    var cards = svCards(d);
+    if (!list.length) { if (panel) panel.remove(); return; }
     if (!panel) {
       panel = el('<div class="lp-sv-panel"><div class="lp-sv-head"><div><div class="lp-sv-title">储值卡</div>' +
-        '<div class="lp-sv-sub">理发卡、洗车卡、健身卡等，支持按金额或按次数消费</div></div>' +
-        '<button class="lp-sv-add" type="button" data-a="new">+ 新建储值卡</button></div><div class="lp-sv-list"></div></div>');
-      // 放在账户分组列表之前（汇总卡片之后），更贴近账户区
+        '<div class="lp-sv-sub">理发卡、洗车卡、健身卡等，可在「新增账户」里继续添加</div></div></div><div class="lp-sv-list"></div></div>');
       wrap.insertBefore(panel, wrap.children[1] || null);
-      panel.querySelector('[data-a="new"]').addEventListener("click", function (e) { e.stopPropagation(); openCreate(); });
     }
-    var list = panel.querySelector(".lp-sv-list");
-    var txs = txOf(d);
-    relabelCards(cards);
-    var html = cards.map(function (a) {
-      var bal = balanceOf(a, txs);
-      var left = Math.max(0, Number(a.sv.totalTimes || 0) - Number(a.sv.usedTimes || 0));
-      var dl = daysLeft(a.sv.expire);
+    var box = panel.querySelector(".lp-sv-list");
+    var html = list.map(function (c) {
+      var dl = daysLeft(c.expire);
       var warn = dl !== null && dl <= 30;
-      return '<div class="lp-sv-card" data-id="' + a.id + '">' +
-        '<div class="lp-sv-top"><div><div class="lp-sv-name">' + a.name + '<span class="lp-sv-badge">储值卡</span></div>' +
-        '<div class="lp-sv-meta">' + (a.sv.phone ? a.sv.phone + " · " : "") +
-        (a.sv.expire ? (warn ? '<span style="color:#b45309">' + a.sv.expire + " · 剩 " + dl + " 天</span>" : "有效期 " + a.sv.expire) : "未设置有效期") +
-        "</div></div><div class='lp-sv-money'>¥" + bal.toFixed(2) + "</div></div>" +
-        '<div class="lp-sv-meta">剩余 <b>' + left + "</b> / " + Number(a.sv.totalTimes || 0) + " 次 · 单次折合 ¥" +
-        (Number(a.sv.totalTimes || 0) > 0 ? (Number(a.sv.totalAmount || 0) / Number(a.sv.totalTimes)).toFixed(2) : "—") + "</div>" +
-        '<div class="lp-sv-acts"><button class="lp-sv-btn primary" data-a="consume" data-id="' + a.id + '">记一笔消费</button>' +
-        '<button class="lp-sv-btn" data-a="recharge" data-id="' + a.id + '">充值</button>' +
-        '<button class="lp-sv-btn" data-a="detail" data-id="' + a.id + '">详情</button></div></div>';
+      return '<div class="lp-sv-card" data-id="' + c.id + '">' +
+        '<div class="lp-sv-top"><div><div class="lp-sv-name">' + c.name + '<span class="lp-sv-badge">储值卡</span></div>' +
+        '<div class="lp-sv-meta">' + (c.phone ? c.phone + " · " : "") +
+        (c.expire ? (warn ? '<span style="color:#b45309">' + c.expire + " · 剩 " + dl + " 天</span>" : "有效期 " + c.expire) : "未设置有效期") +
+        "</div></div><div class='lp-sv-money'>¥" + fmt(c.balance) + "</div></div>" +
+        '<div class="lp-sv-meta">剩余 <b>' + leftTimes(c) + "</b> / " + c.times + " 次 · 单次折合 ¥" + fmt(unitOf(c)) + "</div>" +
+        '<div class="lp-sv-acts"><button class="lp-sv-btn primary" data-a="use" data-id="' + c.id + '">记一笔消费</button>' +
+        '<button class="lp-sv-btn" data-a="detail" data-id="' + c.id + '">详情</button></div></div>';
     }).join("");
-    list.innerHTML = html || '<div class="lp-sv-empty">还没有储值卡，点右上角「新建储值卡」开始</div>';
+    box.innerHTML = html;
 
-    // 到期提醒
     var old = wrap.querySelector(".lp-sv-rem");
     if (old) old.remove();
-    var warnCards = cards.filter(function (a) {
-      var dl = daysLeft(a.sv.expire);
-      return a.sv.autoTodo && dl !== null && dl <= 30;
+    var warnCards = list.filter(function (c) {
+      var dl = daysLeft(c.expire);
+      return c.autoTodo && dl !== null && dl <= 30;
     });
     if (warnCards.length) {
-      var rem = el('<div class="lp-sv-rem">' + warnCards.map(function (a) {
-        var dl = daysLeft(a.sv.expire);
-        var left = Math.max(0, Number(a.sv.totalTimes || 0) - Number(a.sv.usedTimes || 0));
-        return "「" + a.name + "」还有 " + dl + " 天到期，余额 ¥" + balanceOf(a, txs).toFixed(2) + "，剩余 " + left + " 次";
+      var rem = el('<div class="lp-sv-rem">' + warnCards.map(function (c) {
+        return "「" + c.name + "」还有 " + daysLeft(c.expire) + " 天到期，余额 ¥" + fmt(c.balance) + "，剩余 " + leftTimes(c) + " 次";
       }).join("<br>") + "</div>");
       panel.parentElement.insertBefore(rem, panel);
     }
+    // 账户卡片上的「×」按钮等保持不动，只把类型徽标改成储值卡
+    var names = list.map(function (c) { return c.name; });
+    [].slice.call(document.querySelectorAll(".lp-account-card")).forEach(function (card) {
+      var txt = card.innerText || "";
+      if (!names.some(function (n) { return txt.indexOf(n) > -1; })) return;
+      [].slice.call(card.querySelectorAll("span,div")).forEach(function (sp) {
+        if (sp.children.length) return;
+        var t = (sp.textContent || "").trim();
+        if (t === "其他" || t === "储蓄卡" || t === "现金") sp.textContent = "储值卡";
+      });
+    });
+  }
+
+  function openRecordWithSv(cardId) {
+    if (cardId) window.__lpSvPreset = cardId;
+    var tryOpen = function () {
+      var dlg = document.querySelector('[role="dialog"]');
+      if (dlg && /确认记账/.test(dlg.innerText || "")) return true;
+      var btn = [].slice.call(document.querySelectorAll("button")).filter(function (b) {
+        return vis(b) && /^记一笔$/.test((b.textContent || "").trim());
+      })[0];
+      if (btn) { realClick(btn); return true; }
+      return false;
+    };
+    if (location.pathname === "/transactions" && tryOpen()) return;
+    try {
+      history.pushState({}, "", "/transactions?action=add");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    } catch (e) {}
+    var n = 0;
+    var timer = setInterval(function () {
+      n += 1;
+      if (tryOpen() || n > 25) clearInterval(timer);
+    }, 420);
+  }
+
+  function closeSheet() {
+    try {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+    } catch (e) {}
+    var sheet = document.querySelector('[data-slot="sheet-content"]');
+    if (!sheet) return;
+    var closer = [].slice.call(sheet.querySelectorAll("button")).filter(function (b) {
+      return /取消|关闭|Close/.test((b.textContent || "") + (b.getAttribute("aria-label") || ""));
+    })[0];
+    if (closer) realClick(closer);
+  }
+
+  function openDetail(id) {
+    var c = cards().filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    ensureCss();
+    var dl = daysLeft(c.expire);
+    var mask = el('<div class="lp-sv-mask" style="position:fixed;inset:0;background:rgba(15,23,42,.42);z-index:2147483300;display:flex;align-items:center;justify-content:center;padding:16px">' +
+      '<div style="width:100%;max-width:380px;background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 20px 50px rgba(15,23,42,.3)">' +
+      '<div class="lp-sv-title" style="margin-bottom:10px">' + c.name + " · 储值卡</div>" +
+      '<div class="lp-sv-meta" style="font-size:12.5px;line-height:2">' +
+      "<div>联系方式：" + (c.phone || "未填写") + "</div>" +
+      "<div>有效期：" + (c.expire || "未设置") + (dl === null ? "" : "（剩余 " + dl + " 天）") + "</div>" +
+      "<div>当前余额：<b style='color:#0f766e'>¥" + fmt(c.balance) + "</b></div>" +
+      "<div>可用次数：" + c.times + " 次，已用 " + c.used + " 次，剩余 <b style='color:#0f766e'>" + leftTimes(c) + "</b> 次</div>" +
+      "<div>单次折合：¥" + fmt(unitOf(c)) + "</div>" +
+      '<div style="margin-top:8px;color:#94a3b8;font-size:11px">次数与有效期可在「新增账户」创建时填写；余额/次数会随记一笔自动增减。</div>' +
+      "</div>" +
+      '<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:14px"><button class="lp-sv-btn primary" data-a="close">知道了</button></div>' +
+      "</div></div>");
+    document.body.appendChild(mask);
+    mask.addEventListener("click", function (e) {
+      if (e.target === mask || (e.target.closest && e.target.closest("[data-a=close]"))) mask.remove();
+    });
   }
 
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest(".lp-sv-panel button[data-a]");
     if (!b) return;
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault();
+    e.stopPropagation();
     var act = b.getAttribute("data-a");
     var id = b.getAttribute("data-id");
-    if (act === "new") openCreate();
-    else if (act === "consume") openConsume(id);
-    else if (act === "recharge") openRecharge(id);
+    if (act === "use") openRecordWithSv(id);
     else if (act === "detail") openDetail(id);
   }, true);
 
-  /* ---------------- 记一笔里的快捷入口 ---------------- */
+  /* ---------------- 新增账户：加入「储值卡账户」入口 ---------------- */
+  var pendingCreate = null;
 
-  function hookEntryForm() {
-    var dlg = document.querySelector('[role="dialog"]');
-    if (!dlg) return;
-    if (!svCards(readData()).length) return;
-    var txt = dlg.innerText || "";
-    if (txt.indexOf("金额") === -1 || txt.indexOf("分类") === -1) return;
-    if (dlg.querySelector(".lp-sv-chip")) return;
-    var host = dlg.querySelector("form") || dlg;
-    var chip = el('<button type="button" class="lp-sv-chip">🧾 储值卡消费</button>');
-    chip.addEventListener("click", function (e) {
-      e.preventDefault(); e.stopPropagation();
-      openConsume();
+  function addSvMenuItem() {
+    var menu = document.querySelector('[role="menu"]');
+    if (!menu || menu.querySelector("[data-lp-sv-menu]")) return;
+    var items = [].slice.call(menu.querySelectorAll('[role="menuitem"]'));
+    if (!items.length) return;
+    var item = el('<div role="menuitem" data-lp-sv-menu="1" tabindex="-1" class="lp-sv-menu-item" style="display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:13px;border-radius:6px;cursor:pointer;color:#0f766e;font-weight:600">💳 储值卡账户</div>');
+    item.addEventListener("mouseenter", function () { item.style.background = "rgba(13,148,136,.08)"; });
+    item.addEventListener("mouseleave", function () { item.style.background = ""; });
+    item.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      // 先关掉下拉，再打开应用原生的「普通账户」弹窗
+      var normal = items[0];
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      setTimeout(function () {
+        realClick(normal);
+        setTimeout(augmentCreateDialog, 500);
+      }, 120);
     });
-    host.insertBefore(chip, host.firstChild);
+    menu.appendChild(item);
   }
 
-  var lastPanelAt = 0;
-  setInterval(function () {
-    var now = Date.now();
-    if (now - lastPanelAt > 900) {
-      lastPanelAt = now;
-      renderPanel();
+  function augmentCreateDialog() {
+    var dlg = document.querySelector('[role="dialog"]');
+    if (!dlg || dlg.querySelector(".lp-sv-form")) return;
+    if (!/新增账户/.test(dlg.innerText || "")) return;
+    ensureCss();
+    var host = dlg.querySelector(".space-y-4.py-2") || dlg.querySelector(".space-y-4");
+    if (!host) return;
+    var form = el('<div class="lp-sv-form">' +
+      '<div class="lp-sv-form-t">储值卡信息</div>' +
+      '<div class="lp-sv-two"><div><label>可用次数</label><input type="number" min="0" step="1" data-f="times" placeholder="如 12"></div>' +
+      '<div><label>有效期至</label><input type="date" data-f="expire"></div></div>' +
+      '<label>联系方式</label><input type="text" data-f="phone" placeholder="门店电话，选填">' +
+      '<label>储值总额（元，选填）</label><input type="number" min="0" step="0.01" data-f="total" placeholder="如 300">' +
+      '<div class="lp-sv-ck"><input type="checkbox" data-f="todo" checked><span>到期前在待办里提醒剩余天数与余额</span></div>' +
+      '<div class="lp-sv-use-hint">创建后会出现在账户列表里，可在「记一笔」中按金额或按次数消费。</div>' +
+      "</div>");
+    host.appendChild(form);
+    var nameInput = dlg.querySelector('input[data-slot="input"]');
+    if (nameInput) nameInput.setAttribute("placeholder", "如：街角理发店");
+
+    var createBtn = [].slice.call(dlg.querySelectorAll("button")).filter(function (b) { return /创建/.test(b.textContent || ""); })[0];
+    if (!createBtn) return;
+    createBtn.addEventListener("click", function () {
+      var g = function (k) { var n = form.querySelector('[data-f="' + k + '"]'); return n ? n.value : ""; };
+      pendingCreate = {
+        name: nameInput ? nameInput.value.trim() : "",
+        times: Number(g("times") || 0),
+        expire: g("expire"),
+        phone: g("phone").trim(),
+        totalAmount: Number(g("total") || 0),
+        autoTodo: !!form.querySelector('[data-f="todo"]').checked,
+        at: Date.now()
+      };
+    }, true);
+  }
+
+  function commitPendingCreate() {
+    if (!pendingCreate) return;
+    var p = pendingCreate;
+    if (Date.now() - p.at > 20000) { pendingCreate = null; return; }
+    var list = accounts();
+    var hit = list.filter(function (a) { return a.name === p.name; })[0];
+    if (!hit) return;
+    var m = readMeta();
+    if (m[hit.id]) { pendingCreate = null; return; }
+    m[hit.id] = {
+      times: p.times || 0,
+      used: 0,
+      expire: p.expire || "",
+      phone: p.phone || "",
+      totalAmount: p.totalAmount || 0,
+      autoTodo: p.autoTodo
+    };
+    writeMeta(m);
+    pendingCreate = null;
+    toast("储值卡已创建：" + p.name);
+    setTimeout(renderPanel, 600);
+  }
+
+  /* ---------------- 记一笔：储值卡面板 ---------------- */
+  var pendingUse = null;
+
+  function ensureUsePanel(dlg) {
+    if (!dlg || dlg.querySelector(".lp-sv-use")) return;
+    if (!/确认记账/.test(dlg.innerText || "")) return;
+    var list = cards();
+    if (!list.length) return;
+    var preset = window.__lpSvPreset;
+    window.__lpSvPreset = null;
+    var cur = list.filter(function (c) { return c.id === preset; })[0] || list[0];
+    var opts = list.map(function (c) {
+      return '<option value="' + c.id + '"' + (c.id === cur.id ? " selected" : "") + ">" + c.name + "（¥" + fmt(c.balance) + " / 剩 " + leftTimes(c) + " 次）</option>";
+    }).join("");
+    var panel = el('<div class="lp-sv-use">' +
+      '<div class="lp-sv-use-t">储值卡消费</div>' +
+      '<select data-f="card">' + opts + "</select>" +
+      '<div class="lp-sv-use-line"><select data-f="mode" style="flex:0 0 104px">' +
+      (cur.times ? '<option value="times">按次数</option>' : "") + '<option value="amount" ' + (cur.times ? "" : "selected") + ">按金额</option></select>" +
+      '<input type="number" min="0" step="0.01" data-f="value" placeholder="数量" style="height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 9px;font-size:13px;box-sizing:border-box;flex:1 1 70px;min-width:0">' +
+      '<button type="button" data-a="fill">按此记账</button></div>' +
+      '<div class="lp-sv-use-hint" data-hint></div></div>');
+    var host = dlg.querySelector(".space-y-4.py-2") || dlg.querySelector(".space-y-4") || dlg;
+    host.insertBefore(panel, host.firstChild);
+
+    var cardSel = panel.querySelector('[data-f="card"]');
+    var modeSel = panel.querySelector('[data-f="mode"]');
+    var valInp = panel.querySelector('[data-f="value"]');
+    var hint = panel.querySelector("[data-hint]");
+
+    function current() {
+      return cards().filter(function (c) { return c.id === cardSel.value; })[0];
     }
-    hookEntryForm();
-  }, 700);
-  setTimeout(renderPanel, 800);
+    function refreshHint() {
+      var c = current();
+      if (!c) { hint.textContent = ""; return; }
+      var dl = daysLeft(c.expire);
+      hint.innerHTML = "余额 ¥" + fmt(c.balance) + "，剩余 " + leftTimes(c) + " 次" +
+        (c.times ? "，单次折合 ¥" + fmt(unitOf(c)) : "") +
+        (dl === null ? "" : (dl <= 30 ? '，<span style="color:#b45309">' + dl + " 天后到期</span>" : "，有效期剩 " + dl + " 天"));
+      if (modeSel.value === "times" && c.times) setInput(valInp, "1");
+      else setInput(valInp, "");
+    }
+    cardSel.addEventListener("change", refreshHint);
+    modeSel.addEventListener("change", refreshHint);
+    refreshHint();
+
+    panel.querySelector('[data-a="fill"]').addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var c = current();
+      if (!c) return;
+      var mode = modeSel.value;
+      var v = Number(valInp.value || 0);
+      if (mode === "times") {
+        if (!(v > 0)) { toast("请输入次数"); return; }
+        if (v > leftTimes(c)) { toast("剩余次数不足"); return; }
+      } else if (!(v >= 0) || v === 0) {
+        var bal = c.balance;
+        if (!(bal > 0)) { toast("请输入消费金额"); return; }
+        v = bal;
+        setInput(valInp, String(bal));
+      }
+      var amount = mode === "times" ? Math.round(unitOf(c) * v * 100) / 100 : v;
+      // 账户
+      var triggers = [].slice.call(dlg.querySelectorAll('[role="combobox"]'));
+      var accTrigger = triggers.filter(function (t) { return /¥/.test(t.textContent || ""); })[0] || triggers[triggers.length - 1];
+      chooseOption(accTrigger, function (txt) { return txt.indexOf(c.name) > -1; });
+      // 金额
+      setTimeout(function () {
+        var numInput = dlg.querySelector('input[type="number"][data-slot="input"]');
+        if (numInput) setInput(numInput, amount);
+        var textInputs = [].slice.call(dlg.querySelectorAll('input[type="text"][data-slot="input"]'));
+        if (textInputs[0] && !textInputs[0].value) setInput(textInputs[0], c.name);
+        var note = textInputs[1];
+        if (note && !note.value) setInput(note, mode === "times" ? "储值卡消费 " + v + " 次" : "储值卡消费");
+      }, 320);
+      pendingUse = { id: c.id, mode: mode, qty: mode === "times" ? v : 0, amount: amount, at: Date.now() };
+      toast("已填入：" + c.name + " - ¥" + fmt(amount) + (mode === "times" ? "（" + v + " 次）" : "") + "，确认即可记账");
+    });
+  }
+
+  function commitUse() {
+    if (!pendingUse) return;
+    if (Date.now() - pendingUse.at > 120000) { pendingUse = null; return; }
+    var p = pendingUse;
+    pendingUse = null;
+    if (p.mode !== "times" || !p.qty) return;
+    var m = readMeta();
+    if (!m[p.id]) return;
+    m[p.id].used = Number(m[p.id].used || 0) + Number(p.qty || 0);
+    writeMeta(m);
+    setTimeout(renderPanel, 800);
+  }
+
+  document.addEventListener("click", function (e) {
+    var opt = e.target.closest && e.target.closest('[role="option"]');
+    if (!opt) return;
+    var txt = opt.textContent || "";
+    var hit = cards().filter(function (c) { return txt.indexOf(c.name) > -1; })[0];
+    if (!hit) return;
+    setTimeout(function () {
+      var dlg = document.querySelector('[role="dialog"]');
+      if (!dlg || !/确认记账/.test(dlg.innerText || "")) return;
+      var panel = dlg.querySelector(".lp-sv-use");
+      if (!panel) return;
+      var cardSel = panel.querySelector('[data-f="card"]');
+      var modeSel = panel.querySelector('[data-f="mode"]');
+      if (!cardSel || !modeSel) return;
+      cardSel.value = hit.id;
+      modeSel.value = hit.times ? "times" : "amount";
+      cardSel.dispatchEvent(new Event("change", { bubbles: true }));
+      modeSel.dispatchEvent(new Event("change", { bubbles: true }));
+    }, 360);
+  }, true);
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button");
+    if (!b) return;
+    var t = (b.textContent || "").replace(/\s+/g, "");
+    if (t === "确认记账") setTimeout(commitUse, 400);
+  }, true);
+
+  /* ---------------- 手机加号菜单入口 ---------------- */
+  function enhanceSheet() {
+    var sheet = document.querySelector('[data-slot="sheet-content"]');
+    if (!sheet) return;
+    var title = sheet.querySelector('[data-slot="sheet-title"]');
+    if (!title || (title.textContent || "").trim() !== "添加") return;
+    if (sheet.querySelector(".lp-sv-entry")) return;
+    var host = sheet.querySelector(".lp-entry-choice-wrap") || sheet;
+    var btn = el('<button type="button" class="lp-sv-entry"><span class="ico">💳</span><span>储值卡消费<small>按金额或按次数扣减</small></span></button>');
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!cards().length) { toast("还没有储值卡，先在「账户 → 新增账户 → 储值卡账户」里建一张"); return; }
+      closeSheet();
+      setTimeout(function () { openRecordWithSv(); }, 260);
+    });
+    host.appendChild(btn);
+  }
+
+  /* ---------------- 轮询挂载 ---------------- */
+  var lastPanel = 0;
+  setInterval(function () {
+    addSvMenuItem();
+    var dlg = document.querySelector('[role="dialog"]');
+    if (dlg) {
+      if (/新增账户/.test(dlg.innerText || "")) { if (!dlg.querySelector(".lp-sv-form") && window.__lpSvWantCreate) augmentCreateDialog(); }
+      else if (/确认记账/.test(dlg.innerText || "")) { ensureUsePanel(dlg); }
+    } else if (pendingCreate) {
+      commitPendingCreate();
+    }
+    enhanceSheet();
+    var now = Date.now();
+    if (now - lastPanel > 1200) { lastPanel = now; renderPanel(); }
+  }, 600);
+
+  // 只有从「储值卡账户」菜单进入的创建弹窗才注入额外字段
+  document.addEventListener("click", function (e) {
+    var it = e.target.closest && e.target.closest("[data-lp-sv-menu]");
+    if (it) window.__lpSvWantCreate = true;
+    setTimeout(function () {
+      if (document.querySelector('[role="dialog"]') && /新增账户/.test((document.querySelector('[role="dialog"]').innerText || ""))) {
+        if (window.__lpSvWantCreate) augmentCreateDialog();
+      } else {
+        window.__lpSvWantCreate = false;
+      }
+    }, 700);
+  }, true);
 })();
