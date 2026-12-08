@@ -311,6 +311,20 @@
     bFold.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     bFold.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
+      // 分类下只有这一个账户时，折叠按钮直接收起整个分类
+      var grid = card.closest('.lp-account-grid');
+      if (grid) {
+        var inGroup = grid.querySelectorAll('.lp-account-card').length;
+        if (inGroup <= 1) {
+          var holder = grid.parentElement;
+          var groupHeader = holder ? holder.querySelector('button') : null;
+          if (groupHeader) {
+            groupHeader.click();
+            setTimeout(mount, 200);
+            return;
+          }
+        }
+      }
       var src = card.querySelector('button[title="折叠账户"]');
       if (src) src.click();
       setTimeout(mount, 180);

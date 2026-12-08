@@ -1,9 +1,12 @@
 /* 设置页卡片拖拽排序：只调整显示顺序，不改动任何设置数据 */
 (function () {
   var ORDER_KEY = 'ledgerpro:settings-order-v1';
+  var PIN_TOP = '界面与功能入口';
+  var PIN_BOTTOM = '关于与更新';
   var CSS = [
     '.lp-set-card,.lp-acc-card{position:relative;}',
     '.lp-settings-drag{position:absolute;right:10px;top:10px;z-index:3;width:26px;height:26px;border:0;background:transparent;color:#b4bdcb;font-size:17px;line-height:26px;text-align:center;cursor:grab;border-radius:7px;padding:0;}',
+    '@media (max-width:640px){.lp-settings-drag{display:none!important;}}',
     '.lp-settings-drag:hover{background:#eef4ff;color:#2563eb;}',
     '.lp-settings-drag:active{cursor:grabbing;}',
     '.lp-acc-card.lp-dragging{opacity:.45;}',
@@ -38,7 +41,6 @@
   }
   function applyOrder(box) {
     var order = loadOrder();
-    if (!order.length) return;
     var cards = cardList(box);
     if (!cards.length) return;
     var map = {};
@@ -46,13 +48,28 @@
     var keys = cards.map(cardKey);
     var wanted = order.filter(function (k) { return map[k]; });
     keys.forEach(function (k) { if (wanted.indexOf(k) < 0 && map[k]) wanted.push(k); });
+    // 首张与末张固定：界面与功能入口在最上，关于与更新在最下
+    wanted = wanted.filter(function (k) { return k !== PIN_TOP && k !== PIN_BOTTOM; });
+    if (map[PIN_TOP]) wanted.unshift(PIN_TOP);
+    if (map[PIN_BOTTOM]) wanted.push(PIN_BOTTOM);
     if (wanted.join('|') === keys.join('|')) return;
     wanted.forEach(function (k) {
       if (map[k]) box.appendChild(map[k]);
     });
+    // 自建的「关于与更新」卡片永远排在最后
+    var about = box.querySelector('.lp-about-card');
+    if (about) box.appendChild(about);
   }
+  function isPinned(key) { return key === PIN_TOP || key === PIN_BOTTOM; }
   function addHandles(box) {
     cardList(box).forEach(function (card) {
+      var key = cardKey(card);
+      if (isPinned(key)) {
+        var old = card.querySelector('.lp-settings-drag');
+        if (old) old.remove();
+        card.dataset.lpPinned = '1';
+        return;
+      }
       if (card.querySelector('.lp-settings-drag')) return;
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -105,6 +122,13 @@
     e.dataTransfer.dropEffect = 'move';
     var box = dragging.parentElement;
     if (!box || card.parentElement !== box) return;
+    var pinned = card.dataset.lpPinned === '1';
+    if (pinned) {
+      if (cardKey(card) === PIN_TOP) box.insertBefore(dragging, card.nextSibling);
+      else box.insertBefore(dragging, card);
+      e.dataTransfer.dropEffect = 'move';
+      return;
+    }
     var rect = card.getBoundingClientRect();
     var after = e.clientY > rect.top + rect.height / 2;
     if (after) box.insertBefore(dragging, card.nextSibling);

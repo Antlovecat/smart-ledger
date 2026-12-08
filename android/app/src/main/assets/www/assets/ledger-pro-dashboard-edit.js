@@ -45,11 +45,17 @@
     s.textContent = [
       '.lp-dash-card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
       '.lp-dash-card>.rounded-xl>.absolute.top-2.right-2{display:none!important;opacity:0!important;pointer-events:none!important;}',
+      '.lp-dash-card button[title^="当前："]{display:none!important;}',
       '.lp-dash-card[data-lp-size="lg"]{grid-column:span 12/span 12;}',
       '@media (min-width:768px){.lp-dash-card[data-lp-size="sm"]{grid-column:span 3/span 3;}.lp-dash-card[data-lp-size="md"]{grid-column:span 6/span 6;}}',
       '@media (max-width:640px){.lp-dash-card[data-lp-size="md"],.lp-dash-card[data-lp-size="lg"]{grid-column:span 12/span 12;}.lp-dash-card[data-lp-size="sm"]{grid-column:span 6/span 6;}}',
       /* 隐藏的卡片直接不占位，也不留占位条 */
       '.lp-dash-card.lp-dash-hidden{display:none!important;}',
+      /* 收支日历在任何宽度下都不裁切内容 */
+      '.lp-dash-card[data-lp-widget-id="calendar"]>.rounded-xl{overflow-x:auto;}',
+      '.lp-dash-card[data-lp-widget-id="calendar"] .grid-cols-7{min-width:0;}',
+      '.lp-dash-card[data-lp-widget-id="calendar"] .grid-cols-7>*{min-width:0;}',
+      '@media (max-width:420px){.lp-dash-card[data-lp-widget-id="calendar"] .grid-cols-7>*{font-size:11px!important;padding-left:1px!important;padding-right:1px!important;}}',
       /* 编辑模式下的拖拽反馈 */
       'html.lp-dash-mode .lp-dash-card{cursor:grab;}',
       'html.lp-dash-mode .lp-dash-card>.rounded-xl{outline:1px dashed rgba(37,99,235,.35);outline-offset:2px;}',
@@ -172,6 +178,8 @@
   }
 
   function sizeOf(id) {
+    // 收支日历固定占满整行，避免小尺寸下内容被裁切
+    if (id === 'calendar') return 'lg';
     var o = readSizeOverrides();
     if (o[id] === 'sm' || o[id] === 'md' || o[id] === 'lg') return o[id];
     var found = readWidgets().filter(function (w) { return w.id === id; })[0];
@@ -308,7 +316,6 @@
     bar.innerHTML = '<span class="lp-dash-name">调整卡片</span>' +
       '<button type="button" data-act="up">↑</button>' +
       '<button type="button" data-act="down">↓</button>' +
-      '<button type="button" data-act="size">大小</button>' +
       '<button type="button" data-act="hide">隐藏此卡</button>' +
       '<button type="button" data-act="done">完成</button>';
     bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
@@ -317,14 +324,14 @@
       var btn = e.target.closest('button[data-act]');
       if (!btn || !selected) return;
       var act = btn.getAttribute('data-act');
-      if (act === 'done') { stopEdit(); return; }
+      if (act === 'done') { stopEdit(); decorate(); return; }
       if (act === 'hide') {
         var hid = idOf(selected);
         stopEdit();
         if (hid) setHidden(hid, true);
         return;
       }
-      if (act === 'size') { resize(selected); return; }
+      if (act === 'size') { return; }
       var all = cards();
       var i = all.indexOf(selected);
       if (i < 0) return;
@@ -397,7 +404,7 @@
     var i = all.indexOf(selected);
     var name = bar.querySelector('.lp-dash-name');
     var id = idOf(selected);
-    if (name) name.textContent = (id ? WIDGET_LABEL[id] : cardLabel(selected)) + (id ? ' · ' + (SIZE_LABEL[sizeOf(id)] || '') : '');
+    if (name) name.textContent = (id ? WIDGET_LABEL[id] : cardLabel(selected)) || '调整卡片';
     var up = bar.querySelector('[data-act="up"]');
     var down = bar.querySelector('[data-act="down"]');
     if (up) up.disabled = i <= 0;

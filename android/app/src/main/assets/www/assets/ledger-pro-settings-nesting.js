@@ -329,6 +329,94 @@
     }
   }
 
+  /* ---------- 导出账单：并入「数据概况」，支持 Excel / CSV ---------- */
+  var DATA_KEY = "__miaoda___global____:__app_pac_all_data_v1";
+
+  function readData() {
+    try { return JSON.parse(localStorage.getItem(DATA_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+
+  function csvCell(v) {
+    var s = v === null || v === undefined ? "" : String(v);
+    if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function downloadBlob(name, blob) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+
+  function exportCsv() {
+    var d = readData();
+    var tx = d.transactions || [];
+    var accounts = d.accounts || [];
+    var accName = {};
+    accounts.forEach(function (a) { accName[a.id] = a.name; });
+    var lines = [];
+    lines.push(["日期", "时间", "类型", "分类", "金额", "账户", "商家", "备注", "来源", "创建时间"].map(csvCell).join(","));
+    tx.slice().sort(function (a, b) { return String(a.date + (a.time || "")).localeCompare(String(b.date + (b.time || ""))); }).forEach(function (t) {
+      lines.push([
+        t.date || "", t.time || "", t.type === "income" || t.type === "transfer_in" ? "收入" : (t.type === "transfer_out" ? "转出" : "支出"),
+        t.category || "", Number(t.amount || 0).toFixed(2), accName[t.accountId] || t.accountId || "",
+        t.merchant || "", t.item || "", t.source || "", t.createdAt ? new Date(t.createdAt).toLocaleString() : ""
+      ].map(csvCell).join(","));
+    });
+    lines.push("");
+    lines.push(["账户", "类型", "余额", "初始余额", "备注"].map(csvCell).join(","));
+    accounts.forEach(function (a) {
+      lines.push([a.name || "", a.type || "", Number(a.balance || 0).toFixed(2), Number(a.initialBalance || 0).toFixed(2), a.note || ""].map(csvCell).join(","));
+    });
+    var stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob("记账数据-" + stamp + ".csv", new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  }
+
+  function exportExcel() {
+    var card = cardByTitle("导出 Excel") || cardByTitle("导出账单");
+    if (card) {
+      if (card.classList.contains("lp-acc-closed")) {
+        var h = card.querySelector(".lp-acc-head");
+        if (h) h.click();
+      }
+      setTimeout(function () {
+        var btn = [].slice.call(card.querySelectorAll("button")).filter(function (b) {
+          return (b.textContent || "").indexOf("导出") > -1 && !b.classList.contains("lp-settings-drag");
+        })[0];
+        if (btn) btn.click();
+        else toast("未找到导出按钮，可改用 CSV 导出");
+      }, 260);
+    } else {
+      toast("请先升级到最新版本");
+    }
+  }
+
+  function exportRows() {
+    var card = cardByTitle("数据概况");
+    var body = bodyOf(card);
+    if (!body) return;
+    if (body.querySelector(".lp-nest-export")) return;
+    var block = el('<div class="lp-nest lp-nest-export">' +
+      '<div class="lp-nest-row" style="flex-direction:column;align-items:stretch;gap:8px">' +
+      '<div class="lp-nest-main"><div class="lp-nest-t">导出账单</div><div class="lp-nest-s">流水明细 + 账户列表，可选 Excel 或 CSV</div></div>' +
+      '<div class="lp-nest-chips"><button class="lp-nest-btn primary" data-a="xls">导出 Excel</button><button class="lp-nest-btn" data-a="csv">导出 CSV</button></div>' +
+      '</div></div>');
+    body.insertBefore(block, body.firstChild);
+    block.querySelector('[data-a="xls"]').onclick = exportExcel;
+    block.querySelector('[data-a="csv"]').onclick = exportCsv;
+  }
+
+  function hideExportCard() {
+    var card = cardByTitle("导出 Excel");
+    if (!card) return;
+    card.setAttribute("data-acc-id", "导出账单");
+    card.setAttribute("hidden", "hidden");
+    card.style.display = "none";
+  }
+
   /* ---------- 主循环 ---------- */
   var lastPath = "";
   var lastStatusAt = 0;
@@ -352,6 +440,8 @@
     if (path.indexOf("settings") === -1) { lastPath = path; return; }
     ensureCss();
     renameAiCard();
+    hideExportCard();
+    exportRows();
     bgRows();
     bioRows();
     captureRows();
