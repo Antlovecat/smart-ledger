@@ -33,6 +33,16 @@
   function setMasked(id, v) { var m = readMap(MASK_KEY); if (v) m[id] = 1; else delete m[id]; writeMap(MASK_KEY, m); }
   function setCardFolded(id, v) { var m = readMap(CARD_FOLD_KEY); if (v) m[id] = 1; else delete m[id]; writeMap(CARD_FOLD_KEY, m); }
 
+  /* 旧版本把「隐私密码锁定的账户」也当成隐藏，点眼睛只改了脱敏标记却始终显示星号，
+     于是残留了一堆「本来就是星号」的脱敏记录。升级后清一次，让金额回到默认可见。 */
+  (function migrateMask() {
+    try {
+      if (localStorage.getItem('ledgerpro:sv-mask-fix-v1') === '1') return;
+      localStorage.removeItem(MASK_KEY);
+      localStorage.setItem('ledgerpro:sv-mask-fix-v1', '1');
+    } catch (e) { }
+  })();
+
   function daysLeft(d) {
     if (!d) return null;
     var t = new Date(d + 'T23:59:59').getTime();
@@ -200,13 +210,13 @@
   function svSignature(list, meta) {
     return list.map(function (a) {
       var m = meta[a.id] || {};
-      return [a.id, a.name, a.balance, m.times, m.used, m.expire, m.totalAmount, m.phone, m.autoTodo, isLocked(a.id) ? 1 : 0, isMasked(a.id) ? 1 : 0, isCardFolded(a.id) ? 1 : 0].join('~');
+      return [a.id, a.name, a.balance, m.times, m.used, m.expire, m.totalAmount, m.phone, m.autoTodo, isMasked(a.id) ? 1 : 0, isCardFolded(a.id) ? 1 : 0].join('~');
     }).join('|');
   }
 
   function cardHtml(a, meta) {
     var m = meta[a.id] || {};
-    var masked = isMasked(a.id) || isLocked(a.id);
+    var masked = isMasked(a.id);
     var folded = isCardFolded(a.id);
     var times = Number(m.times || 0), used = Number(m.used || 0);
     var left = Math.max(0, times - used);
@@ -283,7 +293,7 @@
     lastSig = sig;
 
     var total = list.reduce(function (s, a) { return s + (Number(a.balance) || 0); }, 0);
-    var lockedAny = list.some(function (a) { return isMasked(a.id) || isLocked(a.id); });
+    var lockedAny = list.some(function (a) { return isMasked(a.id); });
     var closed = readFold();
     sec.className = 'lp-svg' + (closed ? ' lp-svg-closed' : '');
     sec.innerHTML = '<button type="button" class="lp-svg-head">' +
@@ -352,7 +362,7 @@
         var total = 0;
         (c && c.accounts || []).forEach(function (a) {
           if (names.indexOf(a.name) < 0) return;
-          if (isLocked(a.id)) locked = true;
+          if (isMasked(a.id)) locked = true;
           total += Number(a.balance) || 0;
         });
         var txt = locked ? '****' : money(total);
