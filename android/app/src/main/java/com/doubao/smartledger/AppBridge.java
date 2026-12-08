@@ -92,6 +92,38 @@ public class AppBridge {
             case "httpRequest":
                 return Remote.httpRequest(args.optString(0, "GET"), args.optString(1, ""),
                         args.optString(2, ""), args.optString(3, ""));
+            case "notifStatus":
+                return notifStatus();
+            case "notifOpenSettings": {
+                android.content.Intent i = new android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+                if (android.os.Build.VERSION.SDK_INT >= 22) i.setAction(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(i);
+                return ok();
+            }
+            case "overlayOpenSettings": {
+                android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + activity.getPackageName()));
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(i);
+                return ok();
+            }
+            case "overlayStart":
+                return overlayStart();
+            case "overlayStop": {
+                activity.stopService(new android.content.Intent(activity, OverlayService.class));
+                return ok();
+            }
+            case "notifPeek": {
+                JSONObject o = new JSONObject();
+                o.put("ok", true);
+                o.put("items", NotifListener.drain(activity));
+                return o;
+            }
+            case "notifClear": {
+                activity.getSharedPreferences("lp_notif_queue", android.content.Context.MODE_PRIVATE).edit().putString("items", "[]").apply();
+                return ok();
+            }
             case "stt":
                 return voice.recognize(args.optString(0, ""));
             case "recStart":
@@ -147,8 +179,33 @@ public class AppBridge {
         }
     }
 
-    private JSONObject ok() {
+    private JSONObject notifStatus() throws Exception {
         JSONObject o = new JSONObject();
+        boolean listener = false;
+        try {
+            String flat = android.provider.Settings.Secure.getString(activity.getContentResolver(),
+                    "enabled_notification_listeners");
+            if (flat != null) listener = flat.contains(activity.getPackageName());
+            if (!listener) {
+                android.content.ComponentName cn = new android.content.ComponentName(activity, NotifListener.class);
+                android.service.notification.NotificationListenerService.requestRebind(cn);
+            }
+        } catch (Throwable ignored) { }
+        o.put("ok", true);
+        o.put("listener", listener);
+        o.put("overlay", OverlayService.canDraw(activity));
+        o.put("overlayRunning", OverlayService.isRunning());
+        o.put("queued", NotifListener.peekArray(activity.getSharedPreferences("lp_notif_queue", android.content.Context.MODE_PRIVATE)).length());
+        return o;
+    }
+
+    private JSONObject overlayStart() throws Exception {
+        if (!OverlayService.canDraw(activity)) return fail("请先授予悬浮窗权限");
+        activity.startService(new android.content.Intent(activity, OverlayService.class));
+        return ok();
+    }
+
+    private JSONObject ok() {        JSONObject o = new JSONObject();
         try { o.put("ok", true); } catch (Exception ignored) { }
         return o;
     }

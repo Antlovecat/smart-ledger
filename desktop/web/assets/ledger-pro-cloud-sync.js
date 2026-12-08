@@ -257,53 +257,6 @@
     });
   }
 
-  function ensureDockButton() {
-    var dock = document.querySelector(".lp-dock");
-    if (!dock) return;
-    if (dock.querySelector(".lp-cloud-btn")) return;
-    var btn = document.createElement("div");
-    btn.className = "lp-dock-btn lp-cloud-btn";
-    btn.textContent = "☁️ 私有云同步";
-    btn.addEventListener("click", openPanel);
-    dock.appendChild(btn);
-  }
-
-  /* 设置页也放一张卡片（手机端底部坞是隐藏的，走设置页入口） */
-  function ensureSettingsCard() {
-    if (location.pathname !== "/settings") return;
-    var card = document.getElementById("lp-cloud-card");
-    var cfg = getCfg();
-    var subText = cfg.url ? "已配置：" + cfg.url + (cfg.auto ? "（自动同步已开）" : "") : "未配置。可接自建服务器 / 家庭 NAS，数据不经过任何第三方。";
-    if (card) {
-      var sub0 = card.querySelector(".lp-cloud-sub");
-      if (sub0 && sub0.textContent !== subText) sub0.textContent = subText;
-      return;
-    }
-    var main = document.querySelector("main");
-    var box = main && main.firstElementChild;
-    if (!box) return;
-    try {
-      var key = "ledgerpro:settings-open";
-      var list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (!Array.isArray(list)) list = [];
-      if (list.indexOf("cloud-sync") < 0) { list.push("cloud-sync"); localStorage.setItem(key, JSON.stringify(list)); }
-    } catch (e) {}
-    card = document.createElement("div");
-    card.id = "lp-cloud-card";
-    card.className = "lp-about-card rounded-xl border border-border bg-card p-6";
-    card.dataset.accId = "cloud-sync";
-    card.innerHTML =
-      '<div class="lp-about-head"><div class="lp-about-title">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.96A6 6 0 0 0 6.2 9.5 4.25 4.25 0 0 0 6.5 19h11Z"/></svg>' +
-      '<span>私有云同步</span></div></div>' +
-      '<div class="lp-about-row"><div class="lp-about-row-main">' +
-      '<div class="lp-about-row-title">用自己的服务器 / NAS 跨设备同步</div>' +
-      '<div class="lp-about-row-sub lp-cloud-sub">' + subText + '</div></div>' +
-      '<button type="button" class="lp-about-check lp-cloud-open">配置</button></div>';
-    card.querySelector(".lp-cloud-open").addEventListener("click", openPanel);
-    box.appendChild(card);
-  }
-
   function autoSync(reason) {
     var cfg = getCfg();
     if (!cfg.auto || !cfg.url || !cfg.token) return;
@@ -314,8 +267,8 @@
     });
   }
 
-  setInterval(ensureDockButton, 500);
-  setInterval(ensureSettingsCard, 700);
+  
+  
   setTimeout(function () { autoSync("boot"); }, 6000);
   setInterval(function () { autoSync("timer"); }, 10 * 60 * 1000);
   window.addEventListener("focus", function () { autoSync("focus"); });

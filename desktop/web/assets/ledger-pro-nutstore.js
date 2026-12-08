@@ -298,55 +298,6 @@
     });
   }
 
-  /* ---------------- 入口 ---------------- */
-  function ensureDockButton() {
-    var dock = document.querySelector(".lp-dock");
-    if (!dock || dock.style.display === "none") return;
-    if (dock.querySelector(".lp-nut-btn")) return;
-    var btn = document.createElement("div");
-    btn.className = "lp-dock-btn lp-nut-btn";
-    btn.textContent = "🟢 坚果云备份";
-    btn.addEventListener("click", openPanel);
-    dock.appendChild(btn);
-  }
-
-  function ensureSettingsCard() {
-    if (location.pathname !== "/settings") return;
-    var card = document.getElementById("lp-nut-card");
-    var cfg = getCfg();
-    var subText = hasAuth(cfg)
-      ? (cfg.user + " · " + (cfg.auto ? "每天自动备份已开" : "手动备份"))
-      : "未配置。备份到坚果云，换手机或重装后一键恢复。";
-    if (card) {
-      var sub0 = card.querySelector(".lp-nut-sub");
-      if (sub0 && sub0.textContent !== subText) sub0.textContent = subText;
-      return;
-    }
-    var main = document.querySelector("main");
-    var box = main && main.firstElementChild;
-    if (!box) return;
-    try {
-      var key = "ledgerpro:settings-open";
-      var list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (!Array.isArray(list)) list = [];
-      if (list.indexOf("nutstore-backup") < 0) { list.push("nutstore-backup"); localStorage.setItem(key, JSON.stringify(list)); }
-    } catch (e) {}
-    card = document.createElement("div");
-    card.id = "lp-nut-card";
-    card.className = "lp-about-card rounded-xl border border-border bg-card p-6 lp-acc-open";
-    card.dataset.accId = "nutstore-backup";
-    card.innerHTML =
-      '<div class="lp-about-head"><div class="lp-about-title">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z"/><path d="M8 9.5h8M8 13h5"/></svg>' +
-      '<span>坚果云备份</span></div></div>' +
-      '<div class="lp-about-row"><div class="lp-about-row-main">' +
-      '<div class="lp-about-row-title">备份整本账到坚果云</div>' +
-      '<div class="lp-about-row-sub lp-nut-sub">' + subText + '</div></div>' +
-      '<button type="button" class="lp-about-check lp-nut-open">配置</button></div>';
-    card.querySelector(".lp-nut-open").addEventListener("click", openPanel);
-    box.appendChild(card);
-  }
-
   function autoBackup() {
     var cfg = getCfg();
     if (!cfg.auto || !hasAuth(cfg)) return;
@@ -360,8 +311,8 @@
     });
   }
 
-  setInterval(ensureDockButton, 600);
-  setInterval(ensureSettingsCard, 800);
+  
+  
   setTimeout(autoBackup, 12000);
 
   window.ledgerProNutstore = { open: openPanel, backup: function () { return backupNow(getCfg(), false); }, restore: function () { return restoreMerge(getCfg(), false); }, config: getCfg };

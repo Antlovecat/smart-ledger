@@ -243,6 +243,13 @@
     lanAck: function () { return Promise.resolve(0); },
     bioStatus: function () { return call('bioStatus', []); },
     bioPrompt: function () { return call('bioPrompt', []); },
+    notifStatus: function () { return call('notifStatus', []); },
+    notifPeek: function () { return call('notifPeek', []); },
+    notifClear: function () { return call('notifClear', []); },
+    notifOpenSettings: function () { return call('notifOpenSettings', []); },
+    overlayStart: function () { return call('overlayStart', []); },
+    overlayStop: function () { return call('overlayStop', []); },
+    overlayOpenSettings: function () { return call('overlayOpenSettings', []); },
     httpRequest: function (opts) {
       opts = opts || {};
       return call('httpRequest', [opts.method || 'GET', opts.url || '', JSON.stringify(opts.headers || {}), opts.body == null ? '' : String(opts.body)]);
