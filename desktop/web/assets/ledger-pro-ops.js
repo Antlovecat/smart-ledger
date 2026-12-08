@@ -66,19 +66,35 @@
   }
 
   /* ---------------- 撤销历史 ---------------- */
+  /* 历史里存的是整库快照，条目一多就会变几 MB：这里加内存缓存 + 体积上限，
+     并把落盘放到下一个事件循环，避免每次记账都被一次大写入卡住。 */
+  var histCache = null;
+  var HIST_MAX_CHARS = 1800000;
   function loadHist() {
+    if (histCache) return histCache;
     try {
       var arr = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
-      if (!Array.isArray(arr)) return [];
+      if (!Array.isArray(arr)) arr = [];
       var today = todayStr();
-      return arr.filter(function (x) { return x && typeof x.prev === 'string' && todayStr(new Date(x.at)) === today; });
-    } catch (e) { return []; }
+      histCache = arr.filter(function (x) { return x && typeof x.prev === 'string' && todayStr(new Date(x.at)) === today; });
+    } catch (e) { histCache = []; }
+    return histCache;
   }
   function saveHist(arr) {
-    try { localStorage.setItem(HIST_KEY, JSON.stringify(arr)); } catch (e) {
-      // 空间不足时逐步丢弃更早的记录
-      try { localStorage.setItem(HIST_KEY, JSON.stringify(arr.slice(0, 3))); } catch (e2) { }
+    histCache = arr;
+    var keep = [], used = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var size = (arr[i].prev || '').length + (arr[i].meta || '').length;
+      if (keep.length && used + size > HIST_MAX_CHARS) break;
+      keep.push(arr[i]);
+      used += size;
     }
+    var raw = JSON.stringify(keep);
+    setTimeout(function () {
+      try { localStorage.setItem(HIST_KEY, raw); } catch (e) {
+        try { localStorage.setItem(HIST_KEY, JSON.stringify(keep.slice(0, 1))); } catch (e2) { }
+      }
+    }, 0);
   }
   function pushHist(prev, next, metaRaw) {
     if (!prev || prev === next) return;
@@ -165,8 +181,13 @@
     if (!burst) return;
     var prev = burst.prev, meta = burst.meta;
     burst = null;
-    var next = readRaw();
-    pushHist(prev, next, meta);
+    // 快照对比要 parse 整库，放到空闲时段做，别卡住用户的下一步操作
+    var run = function () {
+      var next = readRaw();
+      pushHist(prev, next, meta);
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1200 });
+    else setTimeout(run, 0);
   }
   (function patchStorage() {
     var proto = Storage.prototype;

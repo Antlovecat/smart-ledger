@@ -21,6 +21,18 @@
   function readFold() { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } }
   function writeFold(v) { try { localStorage.setItem(FOLD_KEY, v ? '1' : '0'); } catch (e) { } }
 
+  /* 单卡金额显隐（本地记住，和原生卡片右上角「隐藏 / 显示」同一套体验） */
+  var MASK_KEY = 'ledgerpro:sv-mask-v1';
+  var CARD_FOLD_KEY = 'ledgerpro:sv-card-fold-v1';
+  function readMap(key) {
+    try { var o = JSON.parse(localStorage.getItem(key) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+  }
+  function writeMap(key, o) { try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) { } }
+  function isMasked(id) { return !!readMap(MASK_KEY)[id]; }
+  function isCardFolded(id) { return !!readMap(CARD_FOLD_KEY)[id]; }
+  function setMasked(id, v) { var m = readMap(MASK_KEY); if (v) m[id] = 1; else delete m[id]; writeMap(MASK_KEY, m); }
+  function setCardFolded(id, v) { var m = readMap(CARD_FOLD_KEY); if (v) m[id] = 1; else delete m[id]; writeMap(CARD_FOLD_KEY, m); }
+
   function daysLeft(d) {
     if (!d) return null;
     var t = new Date(d + 'T23:59:59').getTime();
@@ -106,6 +118,16 @@
     'body.lp-acct-edit .lp-svg-card,body.lp-acct-edit .lp-account-card{touch-action:none;}',
     '.lp-acct-dragging{opacity:.9;box-shadow:0 12px 24px rgba(15,23,42,.18);z-index:5;}',
     '.lp-svg-card .top{display:flex;align-items:flex-start;gap:10px;}',
+    '.lp-svg-main{min-width:0;flex:1 1 auto;}',
+    '.lp-svg-side{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;}',
+    '.lp-svg-tools{display:flex;align-items:center;gap:2px;}',
+    '.lp-svg-tool{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:7px;background:transparent;color:#7c8899;cursor:pointer;-webkit-tap-highlight-color:transparent;}',
+    '.lp-svg-tool svg{width:15px;height:15px;display:block;transition:transform .2s;}',
+    '.lp-svg-tool:hover{background:rgba(15,23,42,.06);color:#334155;}',
+    '.lp-svg-tool:active{background:rgba(15,23,42,.1);}',
+    '.lp-svg-tool.danger:hover{background:rgba(220,38,38,.08);color:#dc2626;}',
+    '.lp-svg-card-closed .lp-svg-tool[data-act="fold"] svg{transform:rotate(-90deg);}',
+    '.lp-svg-card-closed .lp-svg-body{display:none;}',
     '.lp-svg-ico{width:36px;height:36px;flex:0 0 auto;border-radius:10px;background:linear-gradient(135deg,#0d9488,#14b8a6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;}',
     '.lp-svg-nm{font-size:14px;font-weight:700;color:#0f172a;line-height:19px;}',
     '.lp-svg-tag{display:inline-block;margin-top:2px;font-size:10px;font-weight:600;color:#0d9488;background:rgba(13,148,136,.1);border-radius:5px;padding:1px 5px;}',
@@ -178,13 +200,14 @@
   function svSignature(list, meta) {
     return list.map(function (a) {
       var m = meta[a.id] || {};
-      return [a.id, a.name, a.balance, m.times, m.used, m.expire, m.totalAmount, m.phone, m.autoTodo, isLocked(a.id) ? 1 : 0].join('~');
+      return [a.id, a.name, a.balance, m.times, m.used, m.expire, m.totalAmount, m.phone, m.autoTodo, isLocked(a.id) ? 1 : 0, isMasked(a.id) ? 1 : 0, isCardFolded(a.id) ? 1 : 0].join('~');
     }).join('|');
   }
 
   function cardHtml(a, meta) {
     var m = meta[a.id] || {};
-    var locked = isLocked(a.id);
+    var masked = isMasked(a.id) || isLocked(a.id);
+    var folded = isCardFolded(a.id);
     var times = Number(m.times || 0), used = Number(m.used || 0);
     var left = Math.max(0, times - used);
     var unit = times > 0 && m.totalAmount ? Number(m.totalAmount) / times : 0;
@@ -197,19 +220,28 @@
     if (unit > 0) metaLine.push('单次折合 ' + money(unit));
     if (m.expire) metaLine.push('有效期至 ' + m.expire);
     if (!metaLine.length) metaLine.push('未设置次数与有效期，可在「编辑」里补充');
-    return '<div class="lp-svg-card" data-id="' + a.id + '" data-name="' + esc(a.name) + '">' +
+    var eyeSvg = masked
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7c1.6 0 3 .4 4.3 1.1"/><path d="M22 12s-3.6 7-10 7c-1.6 0-3-.4-4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    return '<div class="lp-svg-card' + (folded ? ' lp-svg-card-closed' : '') + '" data-id="' + a.id + '" data-name="' + esc(a.name) + '">' +
       '<div class="top"><div class="lp-svg-ico">💳</div>' +
-      '<div style="min-width:0"><div class="lp-svg-nm">' + esc(a.name) + '</div>' + tag + '</div>' +
-      '<div class="lp-svg-amt">' + (locked ? '****' : money(a.balance)) + '</div></div>' +
+      '<div class="lp-svg-main"><div class="lp-svg-nm">' + esc(a.name) + '</div>' + tag + '</div>' +
+      '<div class="lp-svg-side"><div class="lp-svg-amt">' + (masked ? '****' : money(a.balance)) + '</div>' +
+      '<div class="lp-svg-tools">' +
+      '<button type="button" class="lp-svg-tool" data-act="fold" title="' + (folded ? '展开卡片' : '折叠卡片') + '" aria-label="折叠卡片">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>' +
+      '<button type="button" class="lp-svg-tool" data-act="money" title="' + (masked ? '显示金额' : '隐藏金额') + '" aria-label="' + (masked ? '显示金额' : '隐藏金额') + '">' + eyeSvg + '</button>' +
+      '<button type="button" class="lp-svg-tool danger" data-act="del" title="删除储值卡" aria-label="删除储值卡">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg></button>' +
+      '</div></div></div>' +
+      '<div class="lp-svg-body">' +
       '<div class="lp-svg-meta">' + esc(metaLine.join(' · ')) + '</div>' +
       (times > 0 ? '<div class="lp-svg-bar"><i style="width:' + pct + '%"></i></div>' : '') +
       '<div class="acts-main"><button type="button" class="lp-svg-btn primary" data-act="use">记一笔消费</button>' +
       '<button type="button" class="lp-svg-btn" data-act="detail">详情</button></div>' +
       '<div class="lp-svg-acts"><button type="button" class="lp-svg-btn" data-act="edit">编辑</button>' +
-      '<button type="button" class="lp-svg-btn" data-act="hide">' + (locked ? '显示金额' : '隐藏金额') + '</button>' +
-      '<button type="button" class="lp-svg-btn" data-act="archive">归档</button>' +
-      '<button type="button" class="lp-svg-btn danger" data-act="del">删除</button></div>' +
-      '</div>';
+      '<button type="button" class="lp-svg-btn" data-act="archive">归档</button></div>' +
+      '</div></div>';
   }
 
   function renderSection(force) {
@@ -251,7 +283,7 @@
     lastSig = sig;
 
     var total = list.reduce(function (s, a) { return s + (Number(a.balance) || 0); }, 0);
-    var lockedAny = list.some(function (a) { return isLocked(a.id); });
+    var lockedAny = list.some(function (a) { return isMasked(a.id) || isLocked(a.id); });
     var closed = readFold();
     sec.className = 'lp-svg' + (closed ? ' lp-svg-closed' : '');
     sec.innerHTML = '<button type="button" class="lp-svg-head">' +
@@ -354,10 +386,17 @@
       return;
     }
     if (act === 'edit') { openSvEdit(id); return; }
-    if (act === 'hide') {
-      var locked = isLocked(id);
-      try { c.setAccountHidden(id, !locked); } catch (err) { }
-      setTimeout(function () { renderSection(true); }, 300);
+    if (act === 'fold') {
+      // 单卡折叠/展开：只切 class，不重建 DOM，避免闪烁
+      var folded = card.classList.toggle('lp-svg-card-closed');
+      setCardFolded(id, folded);
+      btn.setAttribute('title', folded ? '展开卡片' : '折叠卡片');
+      return;
+    }
+    if (act === 'money') {
+      var nowMasked = isMasked(id);
+      setMasked(id, !nowMasked);
+      renderSection(true);
       return;
     }
     if (act === 'archive') {

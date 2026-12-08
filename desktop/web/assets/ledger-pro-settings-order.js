@@ -56,9 +56,9 @@
     wanted.forEach(function (k) {
       if (map[k]) box.appendChild(map[k]);
     });
-    // 自建的「关于与更新」卡片永远排在最后
+    // 自建的「关于与更新」卡片永远排在最后（已就位时不再移动，避免反复触发 DOM 变更）
     var about = box.querySelector('.lp-about-card');
-    if (about) box.appendChild(about);
+    if (about && about !== box.lastElementChild) box.appendChild(about);
   }
   function isPinned(key) { return key === PIN_TOP || key === PIN_BOTTOM; }
   function addHandles(box) {

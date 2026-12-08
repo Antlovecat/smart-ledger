@@ -418,7 +418,7 @@
     });
   }
 
-  function stopEdit() {
+  function stopEdit(silent) {
     if (selected) selected.classList.remove('lp-dash-selected');
     selected = null;
     editing = false;
@@ -436,7 +436,7 @@
     });
     var g = grid();
     if (g) { void g.offsetHeight; }
-    refreshAll();
+    if (!silent) refreshAll();
   }
 
   function refreshAll() {
@@ -448,7 +448,8 @@
       if (c.style.opacity) c.style.opacity = '';
       if (c.style.filter) c.style.filter = '';
     });
-    decorate();
+    // 只有看板页存在卡片网格时才重新装饰，避免「无网格 → stopEdit → refreshAll → decorate」递归爆栈
+    if (grid()) decorate();
   }
 
   function startEdit(card) {
@@ -524,7 +525,7 @@
   function decorate() {
     ensureStyle();
     var g = grid();
-    if (!g) { stopEdit(); return; }
+    if (!g) { if (editing || selected) stopEdit(true); return; }
     cards().forEach(function (card) {
       card.classList.add('lp-dash-card');
       bind(card);

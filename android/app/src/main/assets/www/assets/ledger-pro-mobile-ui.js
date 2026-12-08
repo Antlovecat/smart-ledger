@@ -318,7 +318,8 @@
       wanted.forEach(function (k) { if (map[k]) box.appendChild(map[k]); });
     }
     var about = box.querySelector('.lp-about-card');
-    if (about) box.appendChild(about);
+    // 只有确实不在末尾时才移动，否则 appendChild 会触发 DOM 变更 → MutationObserver 再触发 tick → 无限抖动
+    if (about && about !== box.lastElementChild) box.appendChild(about);
   }
 
   function saveBoxOrder(box) {
@@ -346,8 +347,17 @@
       card.classList.toggle('lp-set-hidden', !!key && hidden.indexOf(key) >= 0);
     });
     var old = box.querySelector('.lp-settings-restore');
-    if (old) old.remove();
-    if (!hidden.length) return;
+    if (!hidden.length) {
+      if (old) old.remove();
+      return;
+    }
+    if (old) {
+      // 复用同一条提示条，每次只更新数字，避免删了重建造成闪烁
+      var num = old.querySelector('b');
+      if (num && num.textContent !== String(hidden.length)) num.textContent = String(hidden.length);
+      if (old !== box.firstElementChild) box.insertBefore(old, box.firstElementChild);
+      return;
+    }
     var bar = document.createElement('button');
     bar.type = 'button';
     bar.className = 'lp-settings-restore';
@@ -524,6 +534,8 @@
     setTimeout(function () {
       scheduled = false;
       tick();
+      // 丢弃 tick 自身造成的 DOM 变更记录，避免「改动 → 观察器 → 再改动」的自激循环
+      try { observer.takeRecords(); } catch (e) { }
     }, 120);
   }
 
