@@ -517,6 +517,9 @@
     host.appendChild(btn);
   }
 
+  /* 给账户页的「储值卡账户」分组复用：直接调起原生记一笔 / 储值卡详情 */
+  window.__lpSvApi = { openRecord: openRecordWithSv, openDetail: openDetail, readMeta: readMeta, writeMeta: writeMeta };
+
   /* ---------------- 轮询挂载 ---------------- */
   var lastPanel = 0;
   setInterval(function () {
