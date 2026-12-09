@@ -10,7 +10,11 @@
   var CFG_KEY = "ledgerpro:nutstore-config";
   var LAST_KEY = "ledgerpro:nutstore-last";
   var BK_KEY = "ledgerpro:nutstore-backup";
-  var DEFAULT_BASE = "https://dav.jianguoyun.com/dav/";
+  /* 坚果云 WebDAV 的 /dav/ 根是只读的虚拟根，文件必须落在「我的坚果云」目录下，
+     否则 PUT 会返回 404 ObjectNotFound（老版本用 /dav/ 根做默认值，备份必然失败）。 */
+  var ROOT_DIR = "%E6%88%91%E7%9A%84%E5%9D%9A%E6%9E%9C%E4%BA%91"; // 「我的坚果云」的 percent 编码，安卓原生 URL 也能直接用
+  var DEFAULT_BASE = "https://dav.jianguoyun.com/dav/" + ROOT_DIR + "/";
+  var LEGACY_ROOT = /^https?:\/\/dav\.jianguoyun\.com\/dav\/?$/i;
   var DEFAULT_FILE = "smart-ledger-backup.json";
 
   function readData() {
@@ -56,11 +60,28 @@
     var s = String(cfg.base || DEFAULT_BASE).trim();
     if (!s) s = DEFAULT_BASE;
     if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+    // 旧配置存的是 /dav/ 根：自动补到「我的坚果云」，否则一律 404
+    if (LEGACY_ROOT.test(s)) s = s.replace(/\/+$/, "") + "/" + ROOT_DIR + "/";
     if (!/\/$/.test(s)) s += "/";
     return s;
   }
+  /* 逐段编码：文件名里带子目录时不能再把 / 编成 %2F，否则服务器当成长文件名 */
+  function encPath(p) {
+    return String(p == null ? "" : p).split("/").filter(function (x) { return x && x !== "."; })
+      .map(encodeURIComponent).join("/");
+  }
+  function fileName(cfg) { return String(cfg.file || DEFAULT_FILE).trim() || DEFAULT_FILE; }
+  function dirName(cfg) {
+    var f = fileName(cfg);
+    var i = f.lastIndexOf("/");
+    return i > 0 ? f.slice(0, i) : "";
+  }
   function fileUrl(cfg) {
-    return baseUrl(cfg) + encodeURIComponent(String(cfg.file || DEFAULT_FILE).trim());
+    return baseUrl(cfg) + encPath(fileName(cfg));
+  }
+  function dirUrl(cfg) {
+    var d = dirName(cfg);
+    return baseUrl(cfg) + (d ? encPath(d) + "/" : "");
   }
   function authHeader(cfg) {
     try {
@@ -72,17 +93,33 @@
   function describeStatus(status) {
     if (status === 401) return "账号或应用密码不对（坚果云要用「应用密码」，不是登录密码）";
     if (status === 403) return "没有权限，请检查应用密码的访问范围";
-    if (status === 404) return "路径不存在";
+    if (status === 404) return "路径不存在：坚果云只能写入「我的坚果云」下已存在的文件夹，备份文件请填纯文件名";
     if (status === 409) return "目录不存在，请把文件名放到已有目录下";
     if (status === 507) return "坚果云空间不足";
     return "服务器返回 HTTP " + status;
   }
 
-  function fetchRemote(cfg) {
+  /* 先确认目标目录存在：坚果云对目录 GET 返回 403（存在但禁止列目录），不存在才 404 */
+  function probeDir(cfg) {
     return request({
       method: "GET",
-      url: fileUrl(cfg),
-      headers: { Authorization: authHeader(cfg), "Accept": "application/json" }
+      url: dirUrl(cfg),
+      headers: { Authorization: authHeader(cfg) }
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || "网络请求失败");
+      if (r.status === 200 || r.status === 403) return true;
+      if (r.status === 404) throw new Error("目录不存在：备份文件只能放在「我的坚果云」下，请填纯文件名");
+      throw new Error(describeStatus(r.status));
+    });
+  }
+
+  function fetchRemote(cfg) {
+    return probeDir(cfg).then(function () {
+      return request({
+        method: "GET",
+        url: fileUrl(cfg),
+        headers: { Authorization: authHeader(cfg), "Accept": "application/json" }
+      });
     }).then(function (r) {
       if (!r.ok) throw new Error(r.error || "网络请求失败");
       if (r.status === 200) {
@@ -105,18 +142,22 @@
       data: data
     };
     var body = JSON.stringify(payload);
-    return request({
-      method: "PUT",
-      url: fileUrl(cfg),
-      headers: {
-        Authorization: authHeader(cfg),
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Length": String(body.length)
-      },
-      body: body
+    var bytes = 0;
+    try { bytes = new TextEncoder().encode(body).length; } catch (e) { bytes = body.length; }
+    return probeDir(cfg).then(function () {
+      return request({
+        method: "PUT",
+        url: fileUrl(cfg),
+        headers: {
+          Authorization: authHeader(cfg),
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": String(bytes)
+        },
+        body: body
+      });
     }).then(function (r) {
       if (!r.ok) throw new Error(r.error || "网络请求失败");
-      if (r.status >= 200 && r.status < 300) return { ok: true, size: body.length };
+      if (r.status >= 200 && r.status < 300) return { ok: true, size: bytes };
       throw new Error(describeStatus(r.status));
     });
   }
@@ -214,7 +255,7 @@
       '      <label>备份文件<input class="lp-nut-file" placeholder="smart-ledger-backup.json" /></label>' +
       '      <div class="lp-nut-auto"><input type="checkbox" class="lp-nut-autochk" id="lp-nut-auto" /><label for="lp-nut-auto" style="flex-direction:row;align-items:center;display:inline-flex;gap:4px;font-size:12px;color:#475569">每天第一次打开时自动备份</label></div>' +
       '      <div class="lp-nut-state">未检测</div>' +
-      '      <div class="lp-nut-tip">坚果云网页版 → 账户信息 → 安全选项 → 添加应用密码，拿到那串密码填到上面。<br/>备份内容只存在你自己的坚果云里，不经过任何第三方。</div>' +
+      '      <div class="lp-nut-tip">坚果云网页版 → 账户信息 → 安全选项 → 添加应用密码，拿到那串密码填到上面。<br/>备份文件只填文件名即可，会自动存到坚果云「我的坚果云」目录下。<br/>备份内容只存在你自己的坚果云里，不经过任何第三方。</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="lp-modal-foot">' +
