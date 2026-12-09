@@ -9,6 +9,28 @@
     // 应用内路由基准，与在线版保持一致
     window.__BASENAME__ = "/";
   </script>
+  <script>
+    /* 自动登录期间不要闪出登录页：只要有自动登录标记，先把页面藏起来，进到应用内再显示 */
+    (function () {
+      try {
+        var need = sessionStorage.getItem('ledgerpro:auto-login') === '1' || !!sessionStorage.getItem('ledgerpro:unlocked');
+        if (!need) return;
+        var st = document.createElement('style');
+        st.id = 'lp-lock-flash';
+        st.textContent = '#root{visibility:hidden!important;}';
+        document.head.appendChild(st);
+        var t0 = Date.now();
+        var iv = setInterval(function () {
+          var inApp = !!document.querySelector('a[href="/settings"],a[href="/accounts"]');
+          var pw = document.querySelector('input[type="password"]');
+          if (inApp || (!pw && document.querySelector('main')) || Date.now() - t0 > 6000) {
+            clearInterval(iv);
+            st.remove();
+          }
+        }, 60);
+      } catch (e) { }
+    })();
+  </script>
   <link rel="stylesheet" href="./assets/index-B3EbDoOU.css" />
   <link rel="stylesheet" href="./assets/ledger-pro.css" />
   <link rel="stylesheet" href="./assets/android-app.css" />

@@ -208,17 +208,6 @@
       }).join("<br>") + "</div>");
       panel.parentElement.insertBefore(rem, panel);
     }
-    // 账户卡片上的「×」按钮等保持不动，只把类型徽标改成储值卡
-    var names = list.map(function (c) { return c.name; });
-    [].slice.call(document.querySelectorAll(".lp-account-card")).forEach(function (card) {
-      var txt = card.innerText || "";
-      if (!names.some(function (n) { return txt.indexOf(n) > -1; })) return;
-      [].slice.call(card.querySelectorAll("span,div")).forEach(function (sp) {
-        if (sp.children.length) return;
-        var t = (sp.textContent || "").trim();
-        if (t === "其他" || t === "储蓄卡" || t === "现金") sp.textContent = "储值卡";
-      });
-    });
   }
 
   function openRecordWithSv(cardId) {
@@ -299,13 +288,29 @@
     if (!menu || menu.querySelector("[data-lp-sv-menu]")) return;
     var items = [].slice.call(menu.querySelectorAll('[role="menuitem"]'));
     if (!items.length) return;
-    var item = el('<div role="menuitem" data-lp-sv-menu="1" tabindex="-1" class="lp-sv-menu-item" style="display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:13px;border-radius:6px;cursor:pointer;color:#0f766e;font-weight:600">💳 储值卡账户</div>');
-    item.addEventListener("mouseenter", function () { item.style.background = "rgba(13,148,136,.08)"; });
-    item.addEventListener("mouseleave", function () { item.style.background = ""; });
+    // 直接克隆原生第一项，字体/颜色/间距/悬停态与其它菜单项完全一致
+    var proto = items[0];
+    var item = proto.cloneNode(true);
+    item.setAttribute("data-lp-sv-menu", "1");
+    item.removeAttribute("data-radix-collection-item");
+    item.removeAttribute("data-state");
+    item.classList.remove("lp-sv-menu-item");
+    var txtNode = null;
+    for (var i = item.childNodes.length - 1; i >= 0; i--) {
+      var n = item.childNodes[i];
+      if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { txtNode = n; break; }
+    }
+    if (txtNode) txtNode.nodeValue = "储值卡账户";
+    var svg = item.querySelector("svg");
+    if (svg && svg.parentNode) {
+      var box = document.createElement("span");
+      box.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-credit-card size-4 mr-2 text-muted-foreground"><rect width="20" height="14" x="2" y="5" rx="2"></rect><line x1="2" x2="22" y1="10" y2="10"></line></svg>';
+      svg.parentNode.replaceChild(box.firstChild, svg);
+    }
     item.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
-      // 先关掉下拉，再打开应用原生的「普通账户」弹窗
+      // 先关掉下拉，再打开应用原生的「新增账户」弹窗
       var normal = items[0];
       document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       setTimeout(function () {
@@ -313,7 +318,7 @@
         setTimeout(augmentCreateDialog, 500);
       }, 120);
     });
-    menu.appendChild(item);
+    menu.insertBefore(item, proto.nextSibling);
   }
 
   function augmentCreateDialog() {
@@ -335,6 +340,21 @@
     host.appendChild(form);
     var nameInput = dlg.querySelector('input[data-slot="input"]');
     if (nameInput) nameInput.setAttribute("placeholder", "如：街角理发店");
+
+    // 从「储值卡账户」入口进来时，账户类型默认就是储值卡，直接把「账户类型」这一栏隐藏
+    if (window.__lpSvWantCreate) {
+      var row = [].slice.call(dlg.querySelectorAll(".grid.grid-cols-2")).filter(function (g) {
+        return /账户类型/.test(g.innerText || "");
+      })[0];
+      if (row && !row.dataset.lpSvTypeRow) {
+        row.dataset.lpSvTypeRow = "1";
+        var cells = [].slice.call(row.children);
+        var typeCell = cells.filter(function (c) { return /账户类型/.test(c.innerText || ""); })[0];
+        var balCell = cells.filter(function (c) { return /初始余额/.test(c.innerText || ""); })[0];
+        if (typeCell) typeCell.style.display = "none";
+        if (balCell) balCell.style.gridColumn = "1 / -1";
+      }
+    }
 
     var createBtn = [].slice.call(dlg.querySelectorAll("button")).filter(function (b) { return /创建/.test(b.textContent || ""); })[0];
     if (!createBtn) return;
@@ -517,6 +537,119 @@
     host.appendChild(btn);
   }
 
+  /* 记一笔：选中储值卡账户时自动进「储值卡消费」模式（隐藏商家/备注/人情来往/周期记账） */
+  function recHost(dlg) {
+    return dlg.querySelector(".space-y-4.py-2") || dlg.querySelector(".space-y-4") || null;
+  }
+
+  function recAccName(dlg) {
+    var host = recHost(dlg);
+    if (!host) return "";
+    var accBlock = [].slice.call(host.children).filter(function (k) {
+      return !k.classList.contains("lp-sv-use") && /^账户/.test((k.innerText || "").trim());
+    })[0];
+    if (!accBlock) return "";
+    var trig = accBlock.querySelector('[role="combobox"]') || accBlock;
+    var txt = (trig.innerText || trig.textContent || "").trim();
+    return txt.split("(")[0].replace(/[¥\s]/g, "").trim();
+  }
+
+  function setRecCompact(dlg, on, cutIdx) {
+    var host = recHost(dlg);
+    if (!host) return;
+    var style = document.getElementById("lp-sv-rec-style");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "lp-sv-rec-style";
+      document.head.appendChild(style);
+    }
+    if (!on) {
+      host.classList.remove("lp-sv-rec-compact");
+      style.textContent = "";
+      return;
+    }
+    host.classList.add("lp-sv-rec-compact");
+    style.textContent = cutIdx > 0
+      ? ".lp-sv-rec-compact > :nth-child(n+" + cutIdx + "){display:none!important;}"
+      : "";
+  }
+
+  function pickAccByName(dlg, name) {
+    var host = recHost(dlg);
+    if (!host) return;
+    var openOpts = [].slice.call(document.querySelectorAll('[role="option"]'));
+    if (openOpts.length) {
+      var o = openOpts.filter(function (x) { return (x.textContent || "").indexOf(name) > -1; })[0];
+      if (o) o.click();
+      return;
+    }
+    var accBlock = [].slice.call(host.children).filter(function (k) {
+      return !k.classList.contains("lp-sv-use") && /^账户/.test((k.innerText || "").trim());
+    })[0];
+    var trig = accBlock && accBlock.querySelector('[role="combobox"]');
+    if (!trig) return;
+    trig.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    trig.click();
+    setTimeout(function () {
+      var o2 = [].slice.call(document.querySelectorAll('[role="option"]')).filter(function (x) {
+        return (x.textContent || "").indexOf(name) > -1;
+      })[0];
+      if (o2) o2.click();
+    }, 280);
+  }
+
+  function syncRecordMode(dlg) {
+    if (!dlg || !/确认记账/.test(dlg.innerText || "")) return;
+    var host = recHost(dlg);
+    if (!host) return;
+    var list = cards();
+    var nm = recAccName(dlg);
+
+    // 从储值卡卡片「记一笔消费」进来时，先把账户切到这张卡
+    var preset = window.__lpSvPreset;
+    if (preset) {
+      var pc = list.filter(function (c) { return c.id === preset; })[0];
+      if (!pc || nm === pc.name || (nm && nm.indexOf(pc.name) > -1)) {
+        window.__lpSvPreset = null;
+        window.__lpSvForce = 0;
+      } else {
+        window.__lpSvForce = (window.__lpSvForce || 0) + 1;
+        if (window.__lpSvForce > 5) { window.__lpSvPreset = null; window.__lpSvForce = 0; }
+        else { pickAccByName(dlg, pc.name); return; }
+      }
+    }
+    var hit = list.filter(function (c) { return c.name === nm; })[0] ||
+      (nm ? list.filter(function (c) { return nm.indexOf(c.name) > -1 && c.name.length > 1; })[0] : null);
+
+    if (!hit) {
+      var old = dlg.querySelector(".lp-sv-use");
+      if (old) { old.remove(); pendingUse = null; }
+      setRecCompact(dlg, false);
+      return;
+    }
+
+    var panel = dlg.querySelector(".lp-sv-use");
+    if (!panel) {
+      window.__lpSvPreset = hit.id;
+      ensureUsePanel(dlg);
+      panel = dlg.querySelector(".lp-sv-use");
+      if (!panel) return;
+    } else {
+      var cs = panel.querySelector('[data-f="card"]');
+      if (cs && cs.value !== hit.id) {
+        cs.value = hit.id;
+        cs.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    // 从「账户」这块之后的内容（商家、备注、人情往来、周期记账）整段收起
+    var kids = [].slice.call(host.children);
+    var idx = -1;
+    kids.forEach(function (k, i) {
+      if (!k.classList.contains("lp-sv-use") && /^账户/.test((k.innerText || "").trim())) idx = i;
+    });
+    setRecCompact(dlg, true, idx >= 0 ? idx + 2 : 0);
+  }
+
   /* 给账户页的「储值卡账户」分组复用：直接调起原生记一笔 / 储值卡详情 */
   window.__lpSvApi = { openRecord: openRecordWithSv, openDetail: openDetail, readMeta: readMeta, writeMeta: writeMeta };
 
@@ -527,7 +660,7 @@
     var dlg = document.querySelector('[role="dialog"]');
     if (dlg) {
       if (/新增账户/.test(dlg.innerText || "")) { if (!dlg.querySelector(".lp-sv-form") && window.__lpSvWantCreate) augmentCreateDialog(); }
-      else if (/确认记账/.test(dlg.innerText || "")) { ensureUsePanel(dlg); }
+      else if (/确认记账/.test(dlg.innerText || "")) syncRecordMode(dlg);
     } else if (pendingCreate) {
       commitPendingCreate();
     }

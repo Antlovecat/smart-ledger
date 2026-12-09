@@ -139,49 +139,11 @@
   setInterval(mount, 700);
   setTimeout(mount, 300);
 
-  /* 设置页开关：支持指纹的机器上可以在「设置」里关掉指纹解锁 */
-  function ensureSettingsCard() {
-    if (location.pathname !== "/settings") return;
-    var card = document.getElementById("lp-bio-card");
-    var on = enabled();
-    var subText = on ? "已开启：锁屏页面可直接用指纹进入" : "已关闭，锁屏仍用登录密码";
-    if (card) {
-      var sub0 = card.querySelector(".lp-bio-sub");
-      if (sub0 && sub0.textContent !== subText) sub0.textContent = subText;
-      var btn0 = card.querySelector(".lp-bio-toggle");
-      if (btn0 && btn0.textContent !== (on ? "关闭" : "开启")) btn0.textContent = on ? "关闭" : "开启";
-      return;
-    }
-    var main = document.querySelector("main");
-    var box = main && main.firstElementChild;
-    if (!box) return;
-    // 让设置页把这卡片默认展开（应用的折叠状态存在这个列表里）
-    try {
-      var key = "ledgerpro:settings-open";
-      var list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (!Array.isArray(list)) list = [];
-      if (list.indexOf("bio-unlock") < 0) { list.push("bio-unlock"); localStorage.setItem(key, JSON.stringify(list)); }
-    } catch (e) {}
-    card = document.createElement("div");
-    card.id = "lp-bio-card";
-    card.className = "lp-about-card rounded-xl border border-border bg-card p-6 lp-acc-open";
-    card.dataset.accId = "bio-unlock";
-    card.innerHTML =
-      '<div class="lp-about-head"><div class="lp-about-title">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M12 3c-2.6 0-4.9 1.3-6.3 3.2"/><path d="M4 12a8 8 0 0 1 1.6-4.8"/><path d="M12 8a4 4 0 0 0-4 4v3"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="M12 12v4a3 3 0 0 0 3 3"/><path d="M7 15v2a2 2 0 0 0 2 2"/><path d="M20 12a8 8 0 0 0-2-5.3"/></svg>' +
-      '<span>指纹解锁</span></div></div>' +
-      '<div class="lp-about-row"><div class="lp-about-row-main">' +
-      '<div class="lp-about-row-title">锁屏用指纹进入</div>' +
-      '<div class="lp-about-row-sub lp-bio-sub">' + subText + '</div></div>' +
-      '<button type="button" class="lp-about-check lp-bio-toggle">' + (on ? "关闭" : "开启") + '</button></div>';
-    card.querySelector(".lp-bio-toggle").addEventListener("click", function () {
-      var next = !enabled();
-      try { localStorage.setItem(ENABLE_KEY, next ? "1" : "0"); } catch (e) {}
-      var b = document.getElementById("lp-bio-btn");
-      if (!next && b) b.remove();
-      ensureSettingsCard();
-    });
-    box.appendChild(card);
-  }
-  setInterval(ensureSettingsCard, 900);
+  window.ledgerProBio = {
+    status: function () { var lp = bridge(); return lp ? lp.bioStatus() : Promise.resolve({ ok: true, available: false }); },
+    enabled: enabled,
+    setEnabled: function (v) { try { localStorage.setItem(ENABLE_KEY, v ? '1' : '0'); } catch (e) {} var b = document.getElementById('lp-bio-btn'); if (!v && b) b.remove(); },
+    prompt: function () { var lp = bridge(); return lp ? lp.bioPrompt() : Promise.resolve({ ok: false, error: '当前设备不支持' }); },
+    enterApp: enterApp
+  };
 })();

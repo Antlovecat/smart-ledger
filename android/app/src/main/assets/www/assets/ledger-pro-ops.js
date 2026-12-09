@@ -426,7 +426,31 @@
     if (!arr.length) { el.classList.remove('show'); return; }
     el.classList.add('show');
     $('span', el).textContent = arr[0].label;
+    placePill(el);
+    // 同步球可能晚一点才注入，稍后再校正两次，避免一开始还是叠在一起
+    setTimeout(function () { if (el.classList.contains('show')) placePill(el); }, 400);
+    setTimeout(function () { if (el.classList.contains('show')) placePill(el); }, 1400);
   }
+
+  /* 手机上「同步」悬浮球也在右下角，撤销胶囊要浮到它上面，避免两个按钮叠在一起 */
+  function placePill(el) {
+    try {
+      var fab = document.getElementById('lpSyncFab');
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      if (fab) {
+        var r = fab.getBoundingClientRect();
+        var shown = r.width > 0 && r.height > 0 && getComputedStyle(fab).display !== 'none';
+        if (shown) {
+          el.style.bottom = Math.max(96, Math.round(vh - r.top) + 12) + 'px';
+          el.style.right = '14px';
+          return;
+        }
+      }
+      el.style.bottom = '';
+      el.style.right = '';
+    } catch (e) { }
+  }
+  window.addEventListener('resize', function () { if (pill && pill.classList.contains('show')) placePill(pill); });
 
   function closeSheet() {
     if (sheetWrap) { sheetWrap.remove(); sheetWrap = null; }
