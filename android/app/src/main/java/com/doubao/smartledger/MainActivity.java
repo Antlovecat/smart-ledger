@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.hardware.biometrics.BiometricManager;
 import android.net.Uri;
 import android.os.Build;
@@ -15,6 +16,9 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.Gravity;
+import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
@@ -27,6 +31,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
@@ -46,6 +54,7 @@ public class MainActivity extends Activity {
     public static final String START_URL = "https://" + APP_HOST + "/";
 
     private WebView web;
+    private View cover;
     private AppBridge bridge;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPerm;
@@ -58,7 +67,18 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         web = new WebView(this);
-        setContentView(web);
+        // 同步后会整页重载，WebView 默认白底会闪一下；铺成和应用一致的暖白底色
+        web.setBackgroundColor(Color.parseColor("#F9F8F6"));
+
+        // 再盖一层同色遮罩：重载的瞬间 WebView 会清成白底，靠这层遮住，加载完再撤
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#F9F8F6"));
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cover = buildCover();
+        root.addView(cover, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -85,6 +105,34 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Chrome());
 
         web.loadUrl(START_URL);
+    }
+
+    public void hideCover() {
+        runOnUiThread(() -> {
+            if (cover != null) cover.setVisibility(View.GONE);
+        });
+    }
+
+    /** 页面重载期间盖住的遮罩：不只是一块白底，带进度和文字，避免被当成卡死 */
+    private View buildCover() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(Color.parseColor("#F9F8F6"));
+        box.setVisibility(View.GONE);
+
+        ProgressBar pb = new ProgressBar(this);
+        box.addView(pb);
+
+        TextView tv = new TextView(this);
+        tv.setText("正在刷新账本…");
+        tv.setTextColor(Color.parseColor("#64748B"));
+        tv.setTextSize(13);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = 22;
+        box.addView(tv, lp);
+        return box;
     }
 
     public void evalJs(String code) {
@@ -148,6 +196,20 @@ public class MainActivity extends Activity {
     }
 
     private class WebClient extends WebViewClient {
+        @Override
+        public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+            super.onPageStarted(view, url, favicon);
+            // 新页开始的瞬间先盖住，避免白底一闪
+            if (cover != null) cover.setVisibility(View.VISIBLE);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            // 先等页面自己回报渲染完成；没回报的话两秒后兜底撤掉
+            if (cover != null) cover.postDelayed(() -> hideCover(), 2000);
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();

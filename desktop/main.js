@@ -753,8 +753,81 @@ function startStaticServer() {
   });
 }
 
+let coverWin = null;
+let coverTimer = null;
+
+// 覆盖层：纯色、无边框、不可聚焦，跟着主窗口内容区走动
+function ensureCoverWin() {
+  if (coverWin && !coverWin.isDestroyed()) return coverWin;
+  coverWin = new BrowserWindow({
+    show: false,
+    frame: false,
+    transparent: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    hasShadow: false,
+    backgroundColor: '#f9f8f6',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const html = '<html style="background:#f9f8f6"><body style="margin:0;width:100%;height:100%;background:#f9f8f6"></body></html>';
+  coverWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+  coverWin.on('closed', () => { coverWin = null; });
+  return coverWin;
+}
+
+function coverBounds() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && typeof mainWindow.getContentBounds === 'function') return mainWindow.getContentBounds();
+  } catch (e) { /* 忽略 */ }
+  return null;
+}
+
+function showCover(shotDataUrl) {
+  try {
+    const win = ensureCoverWin();
+    const b = coverBounds();
+    if (b) win.setBounds(b);
+    // 有截图就把旧界面“定住”显示，没有就退化成同色底
+    const body = shotDataUrl
+      ? '<html style="background:#f9f8f6"><body style="margin:0;width:100%;height:100%;overflow:hidden;background:#f9f8f6">' +
+        '<img src="' + shotDataUrl + '" style="width:100%;height:100%;object-fit:cover;display:block">' +
+        '</body></html>'
+      : null;
+    if (body) {
+      win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(body)).catch(() => {});
+      win.webContents.once('did-finish-load', () => {
+        try { win.setBounds(b || win.getBounds()); win.showInactive(); } catch (e) { /* 忽略 */ }
+      });
+    } else {
+      win.showInactive();
+    }
+    try { win.setParentWindow(mainWindow); } catch (e) { /* 忽略 */ }
+  } catch (e) { /* 忽略 */ }
+}
+
+function hideCover() {
+  try {
+    if (coverTimer) { clearTimeout(coverTimer); coverTimer = null; }
+    if (coverWin && !coverWin.isDestroyed() && coverWin.isVisible()) coverWin.hide();
+  } catch (e) { /* 忽略 */ }
+}
+
+function syncCoverBounds() {
+  try {
+    if (!coverWin || coverWin.isDestroyed() || !coverWin.isVisible()) return;
+    const b = coverBounds();
+    if (b) coverWin.setBounds(b);
+  } catch (e) { /* 忽略 */ }
+}
+
 function createWindow() {
   finalizing = false;
+  let firstLoadDone = false;
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -762,7 +835,7 @@ function createWindow() {
     minHeight: 700,
     title: '智能记账本',
     autoHideMenuBar: true,
-    backgroundColor: '#f5f7fa',
+    backgroundColor: '#f9f8f6',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -774,6 +847,33 @@ function createWindow() {
 
   mainWindow.webContents.on('did-finish-load', () => {
     writeLog('INFO', `页面加载完成 url=${mainWindow.webContents.getURL()}`);
+    // 页面会自己在渲染完成后回报 app:cover-done；这里只做兜底，别撤太早露出空白
+    setTimeout(hideCover, 2500);
+    // 首次加载由系统自带聚焦；后续（同步后的重载）需要主动把焦点还给窗口，否则键盘输入失效
+    if (!firstLoadDone) {
+      firstLoadDone = true;
+      return;
+    }
+    setTimeout(() => {
+      try {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (mainWindow.isMinimized()) return;
+        // 重载后 Windows 上窗口会“看着在前台”，但页面激活状态丢了：点输入框不出光标、键盘进不去，
+        // 手动 Alt+Tab 切走再切回就能好。这里用同样的“释放激活 → 重新激活”动作自动做一遍。
+        try { mainWindow.blur(); } catch (e1) { /* 忽略 */ }
+        setTimeout(() => {
+          try {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
+            mainWindow.focus();
+            mainWindow.webContents.focus();
+            try { app.focus({ steal: true }); } catch (e2) { /* 忽略 */ }
+            mainWindow.focus();
+            mainWindow.webContents.focus();
+            writeLog('INFO', '重载后已重新激活窗口');
+          } catch (e3) { /* 忽略 */ }
+        }, 100);
+      } catch (e) { /* 忽略 */ }
+    }, 150);
   });
 
   mainWindow.webContents.on('console-message', (event, level, message) => {
@@ -799,7 +899,13 @@ function createWindow() {
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     writeLog('WARNING', `页面加载失败 code=${errorCode} desc=${errorDescription} url=${validatedURL}`);
+    hideCover();
   });
+
+  // 覆盖层跟着主窗口挪动/缩放，避免露边
+  mainWindow.on('move', syncCoverBounds);
+  mainWindow.on('resize', syncCoverBounds);
+  mainWindow.on('minimize', hideCover);
 
   // 仅对外链在系统浏览器打开；页面内导航与本地资源一律允许
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -826,6 +932,9 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    hideCover();
+    try { if (coverWin && !coverWin.isDestroyed()) coverWin.destroy(); } catch (e) { /* 忽略 */ }
+    coverWin = null;
     mainWindow = null;
   });
 }
@@ -873,6 +982,69 @@ if (gotSingleLock) app.whenReady().then(async () => {
     if (!/^https:\/\//i.test(target)) return { ok: false, error: '仅支持打开 https 链接' };
     shell.openExternal(target).catch(() => {});
     return { ok: true };
+  });
+
+  // 同步后要整页重载，重载的瞬间 Chromium 会把页面清成白底，看着就是一秒白屏。
+  // 做法：重载前先把当前界面截一张图，用它盖住内容区，重载完成、新界面渲染好再撤掉，
+  // 这样用户看到的是“画面定住一下”，而不是白屏。
+  ipcMain.handle('app:reload', async () => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      let shot = '';
+      try {
+        const img = await mainWindow.webContents.capturePage();
+        if (img && !img.isEmpty()) shot = img.toDataURL();
+      } catch (e) { /* 截图失败就退化成纯色遮罩 */ }
+      showCover(shot);
+      setTimeout(() => {
+        try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload(); } catch (e) { /* 忽略 */ }
+      }, 80);
+      if (coverTimer) clearTimeout(coverTimer);
+      coverTimer = setTimeout(hideCover, 9000); // 兜底：万一页面没回报就绪也不至于一直盖着
+      return true;
+    } catch (e) {
+      return false;
+    }
+  });
+
+  // 页面渲染完成（而不是 HTML 加载完成）后才撤掉遮罩，避免露出半截空白
+  ipcMain.on('app:cover-done', () => hideCover());
+
+  // 同步/弹窗之后页面可能“看着在前台但激活状态丢了”：点输入框不出光标、键盘进不去，
+  // 手动 Alt+Tab 切走再切回才能好。这里用同样的“释放激活 → 重新激活”动作自动做一遍。
+  ipcMain.handle('app:refocus', () => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      try { mainWindow.blur(); } catch (e1) { /* 忽略 */ }
+      setTimeout(() => {
+        try {
+          if (!mainWindow || mainWindow.isDestroyed()) return;
+          mainWindow.focus();
+          if (mainWindow.webContents && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.focus();
+          try { app.focus({ steal: true }); } catch (e2) { /* 忽略 */ }
+          mainWindow.focus();
+        } catch (e3) { /* 忽略 */ }
+      }, 80);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  });
+
+  // 同步后会整页重载，Windows 上重载后窗口可能丢失激活状态：
+  // 界面能点、面板能开，但键盘打不进字（点输入框也不出光标）。页面可通过本通道补一次聚焦。
+  ipcMain.handle('app:focus', () => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      if (mainWindow.webContents && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.focus();
+      if (typeof mainWindow.moveTop === 'function') mainWindow.moveTop();
+      return true;
+    } catch (e) {
+      return false;
+    }
   });
 
   // 通用 HTTP（WebDAV 等浏览器发不了的请求：自定义方法、Basic 认证、跨域）

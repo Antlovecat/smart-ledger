@@ -44,7 +44,8 @@
       sessionStorage.setItem("ledgerpro:auto-login", "1");
     } catch (e) {
     }
-    setTimeout(() => location.reload(), 400);
+    if (typeof window.__lpReload === "function") window.__lpReload(400);
+    else setTimeout(() => location.reload(), 400);
   }
   function isAppUnlocked() {
     return !!document.querySelector('a[href="/settings"]');
@@ -489,6 +490,8 @@
     return String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]);
   }
   async function openSync() {
+    // 打开面板前先把电脑当前账本推给手机，保证手机看到的“电脑端 N 笔”是最新的
+    try { await window.ledgerPro.lanSeed(JSON.stringify(readData())); } catch (e) { /* 忽略 */ }
     const mask = el("div", "lp-modal-mask");
     mask.innerHTML = `
       <div class="lp-modal" style="width:min(820px,94vw)">
@@ -590,11 +593,18 @@
       if (!recs.length) return;
       const d = readData();
       // 只把手机端新增（电脑还没有的）记录合入，并在确认框里写清楚本次新增条数
-      const fresh = recs.filter((r) => !(d.transactions || []).some((t) => t.id === r.id));
+      // 已在本机删掉的流水（删除墓碑里有记录的）直接跳过，避免删除后又被手机端带回来
+      let tombDropped = 0;
+      const tomb = window.__lpTomb ? window.__lpTomb.load() : {};
+      const fresh = recs.filter((r) => {
+        if ((d.transactions || []).some((t) => t.id === r.id)) return false;
+        if (tomb[r.id]) { tombDropped++; return false; }
+        return true;
+      });
       const desktopCount = (d.transactions || []).length;
       const phoneCount = desktopCount + fresh.length;
       if (!fresh.length) {
-        toast("手机待同步记录都已在账本里，无需重复导入");
+        toast(tombDropped ? ("手机待同步记录都已在账本里或已在本机删除（跳过 " + tombDropped + " 条）") : "手机待同步记录都已在账本里，无需重复导入");
         await window.ledgerPro.lanAck(recs.map((r) => r.id));
         refreshPending();
         return;
@@ -636,8 +646,16 @@
       await window.ledgerPro.lanAck(ids.concat(recs.filter((r) => fresh.indexOf(r) < 0).map((r) => r.id)));
       await window.ledgerPro.lanSeed(JSON.stringify(d));
       mask.remove();
-      toast(`已导入 ${ids.length} 条手机新增记录，正在刷新…`);
-      reloadApp();
+      // 同步期间弹过原生确认框，Windows 上窗口激活状态可能已经丢了（点输入框不出光标），补一次
+      if (typeof window.__lpRefocus === "function") window.__lpRefocus();
+      // 优先让应用自己导入整库：界面即时刷新，不整页重载，同步完就不会闪白
+      const applied = window.__lpApplyData ? window.__lpApplyData(d) : false;
+      if (applied) {
+        toast(`已导入 ${ids.length} 条手机新增记录` + (tombDropped ? `，按删除记录跳过 ${tombDropped} 条` : ""));
+      } else {
+        toast(`已导入 ${ids.length} 条手机新增记录，正在刷新…`);
+        reloadApp();
+      }
     });
     reseedBtn.addEventListener("click", async () => {
       const d = readData();
@@ -679,6 +697,26 @@
   }
   setTimeout(seedLoop, 3e3);
   setInterval(seedLoop, 24e4);
+  // 原来只在开面板/定时时才把账本推给手机，删改后要等好几分钟手机才看到新数字，
+  // 于是出现“手机说电脑端 139 笔、电脑其实只有 137 笔”。这里改成本地数据一改就推。
+  (function watchDataChanges() {
+    // 注意：不能直接给 localStorage 实例挂 setItem —— 那会盖住 ledger-pro-ops.js
+    // 注册在 Storage.prototype 上的写库拦截，撤销历史就记录不到了。这里同样打在原型上。
+    var proto = null, origSet = null;
+    try { proto = Storage.prototype; origSet = proto.setItem; } catch (e) { return; }
+    if (typeof origSet !== "function") return;
+    var timer = null;
+    proto.setItem = function (k, v) {
+      var r = origSet.apply(this, arguments);
+      try {
+        if (k === KEY) {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(function () { timer = null; seedLoop(); }, 900);
+        }
+      } catch (e) { /* 忽略 */ }
+      return r;
+    };
+  })();
   let lastSeed = 0;
   window.addEventListener("focus", () => {
     if (Date.now() - lastSeed < 3e4) return;

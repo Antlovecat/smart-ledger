@@ -446,8 +446,23 @@
     try { remote = JSON.parse(r.data || '{}'); } catch (e) { return { ok: false, error: '电脑账本解析失败' }; }
     var local = readData();
     var merged = mergeLedgers(local, remote);
+    // 删除墓碑：本机删掉的流水不再被电脑旧数据并回来
+    var drop = 0;
+    if (window.__lpTomb) {
+      var tf = window.__lpTomb.filter(merged.transactions || []);
+      merged.transactions = tf.list;
+      drop = tf.dropped;
+    }
     if (!writeData(merged)) return { ok: false, error: '本机空间不足，写入失败' };
-    return { ok: true, remote: remote, local: local };
+    return { ok: true, remote: remote, local: local, merged: merged, dropped: drop };
+  }
+
+  // 合并完不必整页重载：交给应用自己导入（界面立刻刷新，不闪白）；失败才回退重载
+  function applyChanges(merged) {
+    var applied = merged && window.__lpApplyData ? window.__lpApplyData(merged) : false;
+    if (applied) return true;
+    setTimeout(function () { if (typeof window.__lpReload === 'function') window.__lpReload(0); else location.reload(); }, 400);
+    return false;
   }
 
   function bindSyncButtons(mask) {
@@ -494,8 +509,9 @@
         }
         var res = await pullAndMerge(mask);
         if (!res.ok) { setStatus(mask, '❌ ' + res.error); return; }
-        setStatus(mask, '✅ 同步完成：手机向电脑新增 ' + pushed + ' 条，电脑向手机新增 ' + down.length + ' 条，正在刷新…');
-        setTimeout(function () { location.reload(); }, 800);
+        var doneText = '✅ 同步完成：手机向电脑新增 ' + pushed + ' 条，电脑向手机新增 ' + down.length + ' 条' + (res.dropped ? '，按删除记录清理 ' + res.dropped + ' 条' : '');
+        setStatus(mask, doneText);
+        applyChanges(res.merged);
       });
     });
 
@@ -538,8 +554,8 @@
         var res = await pullAndMerge(mask);
         if (!res.ok) { setStatus(mask, '❌ ' + res.error); return; }
         savePeer(f.host, f.token);
-        setStatus(mask, '✅ 已导入电脑新增 ' + down.length + ' 笔，手机原有记录保留，正在刷新…');
-        setTimeout(function () { location.reload(); }, 800);
+        setStatus(mask, '✅ 已导入电脑新增 ' + down.length + ' 笔，手机原有记录保留' + (res.dropped ? '，按删除记录清理 ' + res.dropped + ' 条' : ''));
+        applyChanges(res.merged);
       });
     });
 
@@ -558,9 +574,12 @@
       var r = await call('lanPull', [f.host, f.token]);
       if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '拉取失败')); return; }
       savePeer(f.host, f.token);
-      if (!writeData(JSON.parse(r.data || '{}'))) { setStatus(mask, '❌ 写入失败'); return; }
-      setStatus(mask, '✅ 已用电脑账本覆盖本机，正在刷新…');
-      setTimeout(function () { location.reload(); }, 600);
+      var overData;
+      try { overData = JSON.parse(r.data || '{}'); } catch (e) { setStatus(mask, '❌ 电脑账本解析失败'); return; }
+      var overApplied = window.__lpApplyData ? window.__lpApplyData(overData) : false;
+      if (!overApplied && !writeData(overData)) { setStatus(mask, '❌ 写入失败'); return; }
+      setStatus(mask, '✅ 已用电脑账本覆盖本机');
+      if (!overApplied) applyChanges(null);
     });
   }
 

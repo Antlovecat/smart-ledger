@@ -49,7 +49,8 @@
       sessionStorage.setItem("ledgerpro:auto-login", "1");
     } catch (e) {
     }
-    setTimeout(() => location.reload(), 400);
+    if (typeof window.__lpReload === "function") window.__lpReload(400);
+    else setTimeout(() => location.reload(), 400);
   }
   function readCfg() {
     try {

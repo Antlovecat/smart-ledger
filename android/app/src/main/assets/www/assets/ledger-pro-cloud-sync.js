@@ -139,6 +139,13 @@
       }
       var needPush = direction === "up" || direction === "both" || !remote;
       var changed = remote ? !sameLedger(merged, local) : false;
+      // 删除墓碑：把已删除的流水从合并结果里剔掉，否则删掉的会被云端旧数据并回来
+      var drop = 0;
+      if (direction !== "up" && window.__lpTomb) {
+        var f = window.__lpTomb.filter(merged.transactions || []);
+        merged.transactions = f.list;
+        drop = f.dropped;
+      }
       var chain = Promise.resolve(null);
       if (needPush) chain = api(cfg, "/api/ledger", { method: "PUT", body: { data: merged } });
       return chain.then(function () {
@@ -146,13 +153,17 @@
         try { localStorage.setItem(BK_KEY, JSON.stringify(local)); } catch (e) {}
         try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) {}
         if (changed && direction !== "up") {
-          writeData(merged);
-          if (!silent) toast("已合并云端数据，正在刷新…");
-          setTimeout(function () {
-            try { sessionStorage.setItem("ledgerpro:unlocked", "1"); } catch (e) {}
-            location.reload();
-          }, 500);
-          return { ok: true, changed: true };
+          var applied = window.__lpApplyData ? window.__lpApplyData(merged) : false;
+          if (!applied) writeData(merged);
+          if (!silent) toast(drop ? ("已合并云端数据，按删除记录清理 " + drop + " 条") : "已合并云端数据");
+          if (!applied) {
+            setTimeout(function () {
+              try { sessionStorage.setItem("ledgerpro:unlocked", "1"); } catch (e) {}
+              if (typeof window.__lpReload === "function") window.__lpReload(0);
+              else location.reload();
+            }, 500);
+          }
+          return { ok: true, changed: true, dropped: drop };
         }
         return { ok: true, changed: changed };
       });

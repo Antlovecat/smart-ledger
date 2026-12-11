@@ -56,6 +56,23 @@
     return hit;
   }
 
+  // 供同步模块复用：把整库交给应用自身导入，界面立刻刷新，不用整页重载（重载会闪白）
+  window.__lpApplyData = function (obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    try {
+      var ctx = findCtx();
+      if (ctx && typeof ctx.importData === 'function') {
+        var r = ctx.importData(JSON.stringify(Object.assign({ version: 1 }, obj)));
+        if (r && r.success) {
+          // 已经落到账本里的流水不该再被墓碑挡住（撤销、对方补录都走这条路）
+          try { window.__lpTomb.forget((obj.transactions || []).map(function (t) { return t && t.id; })); } catch (e) { /* 忽略 */ }
+          return true;
+        }
+      }
+    } catch (e) { /* 落到调用方兜底 */ }
+    return false;
+  };
+
   function toast(msg, kind) {
     var t = document.createElement('div');
     t.className = 'lp-ops-toast' + (kind === 'error' ? ' is-error' : '');
@@ -184,6 +201,23 @@
     // 快照对比要 parse 整库，放到空闲时段做，别卡住用户的下一步操作
     var run = function () {
       var next = readRaw();
+      // 记录“被删掉”的流水 id：同步合并按 id 取并集，不记删除的话，
+      // 一端删掉的流水下次同步会被另一端的旧数据并回来（4.9 元那笔就是这么复活的）
+      try {
+        var a = parse(prev), b = parse(next);
+        if (a && b && Array.isArray(a.transactions) && Array.isArray(b.transactions)) {
+          var alive = {}, before = {};
+          b.transactions.forEach(function (t) { if (t && t.id) alive[t.id] = 1; });
+          a.transactions.forEach(function (t) { if (t && t.id) before[t.id] = 1; });
+          var gone = [];
+          a.transactions.forEach(function (t) { if (t && t.id && !alive[t.id]) gone.push(t.id); });
+          if (gone.length) tombAdd(gone);
+          // 撤销删除会把流水加回来，这时要撤掉墓碑，否则下次同步又把它当“已删”剔掉
+          var back = [];
+          b.transactions.forEach(function (t) { if (t && t.id && !before[t.id]) back.push(t.id); });
+          if (back.length) window.__lpTomb.forget(back);
+        }
+      } catch (e) { /* 忽略 */ }
       pushHist(prev, next, meta);
     };
     if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1200 });
@@ -202,6 +236,53 @@
     };
   })();
 
+  /* ---------------- 删除墓碑 ----------------
+     同步合并是“按 id 取并集 + updatedAt 新的胜”，删除从来不参与合并；
+     而两端删的往往不是同一个 id（同一笔被记了两次、id 不同），
+     结果就是“今天删掉、明天同步又回来”，永远清不干净。
+     这里把删掉的 id 记下来，合并前统一过滤，删除才真正生效。 */
+  var TOMB_KEY = 'ledgerpro:deleted-tx-v1';
+  function tombLoad() {
+    try {
+      var o = JSON.parse(localStorage.getItem(TOMB_KEY) || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  }
+  function tombSave(o) { try { localStorage.setItem(TOMB_KEY, JSON.stringify(o)); } catch (e) { /* 忽略 */ } }
+  function tombAdd(ids) {
+    if (!ids || !ids.length) return;
+    var o = tombLoad(), t = Date.now();
+    ids.forEach(function (id) { if (id) o[id] = t; });
+    var keys = Object.keys(o);
+    if (keys.length > 600) {
+      keys.sort(function (x, y) { return (o[x] || 0) - (o[y] || 0); });
+      keys.slice(0, keys.length - 600).forEach(function (k) { delete o[k]; });
+    }
+    tombSave(o);
+  }
+  window.__lpTomb = {
+    add: tombAdd,
+    load: tombLoad,
+    count: function () { return Object.keys(tombLoad()).length; },
+    // 记录又回到账本里（撤销删除、或对方补录），就用不着一票否决了
+    forget: function (ids) {
+      if (!ids || !ids.length) return;
+      var o = tombLoad(), hit = 0;
+      ids.forEach(function (id) { if (id && o[id] !== undefined) { delete o[id]; hit++; } });
+      if (hit) tombSave(o);
+    },
+    clear: function () { try { localStorage.removeItem(TOMB_KEY); } catch (e) { /* 忽略 */ } },
+    // 合并前调用：把已删除的流水从列表里剔掉，并返回剔掉了几条
+    filter: function (list) {
+      var o = tombLoad(), drop = 0, out = [];
+      (list || []).forEach(function (t) {
+        if (t && t.id && o[t.id]) { drop++; return; }
+        out.push(t);
+      });
+      return { list: out, dropped: drop };
+    }
+  };
+
   function applyUndo(entry) {
     var ctx = findCtx();
     if (!ctx) { toast('数据尚未就绪，请稍后再试', 'error'); return; }
@@ -218,6 +299,10 @@
     } catch (e) { ok = false; }
     setTimeout(function () { suppress--; }, 1200);
     if (!ok) { toast('撤销失败，数据可能已变化', 'error'); return; }
+    // 撤销可能把删掉的流水加回来，同步过滤前要先撤掉它的墓碑，否则下次同步又被当成“已删”剔掉
+    try {
+      window.__lpTomb.forget((snap.transactions || []).map(function (t) { return t && t.id; }));
+    } catch (e) { /* 忽略 */ }
     // 储值卡元数据单独存放，一并还原
     if (entry.meta != null) {
       try { localStorage.setItem('ledgerpro:sv-meta-v1', entry.meta); } catch (e) { }
@@ -310,7 +395,15 @@
     '.lp-undo-pill:active{transform:scale(.97);}',
     '.lp-undo-pill i{font-style:normal;font-size:13px;}',
     '.lp-undo-pill span{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#334155;}',
-    '@media(min-width:769px){.lp-undo-pill{bottom:24px;left:24px;right:auto;}}',
+    '.lp-undo-pill b{display:none;position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#0d9488;color:#fff;font-size:10px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;}',
+    '@media(min-width:769px){.lp-undo-pill{bottom:24px;right:24px;left:auto;}}',
+    /* 手机端：撤销改成右侧中部的圆形悬浮气泡，不再和右下角的同步/加号抢位置 */
+    '@media(max-width:768px){',
+    '.lp-undo-pill{top:38%;bottom:auto;right:10px;width:44px;height:44px;padding:0;border-radius:50%;justify-content:center;opacity:.92;}',
+    '.lp-undo-pill span{display:none;}',
+    '.lp-undo-pill i{font-size:17px;}',
+    '.lp-undo-pill b{display:block;}',
+    '}',
     '.lp-undo-mask{position:fixed;inset:0;z-index:9995;background:rgba(15,23,42,.38);display:flex;align-items:flex-end;justify-content:center;}',
     '@media(min-width:769px){.lp-undo-mask{align-items:center;}}',
     '.lp-undo-sheet{width:100%;max-width:440px;max-height:74vh;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:16px 16px 20px;box-shadow:0 -10px 40px rgba(15,23,42,.2);}',
@@ -359,8 +452,9 @@
     '.lp-tx-table td:nth-child(8) button{width:32px!important;height:32px!important;}',
     '.lp-tx-table td div.truncate{max-width:100%!important;}',
     'body[data-lp-tx="1"] .lp-dock{display:none!important;}',
-    /* 局域网同步悬浮球会压住删除按钮与撤销气泡，流水页隐藏（同步入口仍在工具坞/设置里） */
-    'body[data-lp-tx="1"] #lpSyncFab{display:none!important;}',
+    /* 流水页原来是连同步球一起隐藏，手机上等于把唯一的同步入口藏了；
+       现在只收工具坞，同步球保留，并往上挪一点避开表格最后一行的删除按钮 */
+    'body[data-lp-tx="1"] #lpSyncFab{display:flex!important;bottom:calc(150px + env(safe-area-inset-bottom))!important;}',
     '}'
   ].join('\n');
 
@@ -413,7 +507,8 @@
       pill = document.createElement('button');
       pill.className = 'lp-undo-pill';
       pill.type = 'button';
-      pill.innerHTML = '<i>↩</i><span>撤销</span>';
+      pill.title = '查看可撤销的步骤';
+      pill.innerHTML = '<i>↩</i><span>撤销</span><b>0</b>';
       pill.addEventListener('click', openSheet);
       document.body.appendChild(pill);
     }
@@ -426,15 +521,18 @@
     if (!arr.length) { el.classList.remove('show'); return; }
     el.classList.add('show');
     $('span', el).textContent = arr[0].label;
+    var badge = el.querySelector('b');
+    if (badge) badge.textContent = arr.length > 9 ? '9+' : String(arr.length);
     placePill(el);
     // 同步球可能晚一点才注入，稍后再校正两次，避免一开始还是叠在一起
     setTimeout(function () { if (el.classList.contains('show')) placePill(el); }, 400);
     setTimeout(function () { if (el.classList.contains('show')) placePill(el); }, 1400);
   }
 
-  /* 手机上「同步」悬浮球也在右下角，撤销胶囊要浮到它上面，避免两个按钮叠在一起 */
+  /* 手机端已经固定在右侧中部，不需要再跟着同步球挪位置；桌面端保持贴左下角 */
   function placePill(el) {
     try {
+      if (window.innerWidth <= 768) { el.style.bottom = ''; el.style.right = ''; return; }
       var fab = document.getElementById('lpSyncFab');
       var vh = window.innerHeight || document.documentElement.clientHeight;
       if (fab) {
@@ -532,6 +630,8 @@
     decorateConfirm();
     if (!pill) ensurePill();
     else if (!pill.isConnected) { pill = null; ensurePill(); renderPill(); }
+    // 页面重载（同步后会整体刷新）会让按钮丢掉 show，历史其实还在，这里补回来
+    if (pill && pill.isConnected && !pill.classList.contains('show') && loadHist().length) renderPill();
   }
 
   setInterval(tick, 700);

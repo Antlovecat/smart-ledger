@@ -51694,7 +51694,7 @@ function cFe() {
   }, we2 = (e11) => {
     let t11 = _10(e11);
     t11.success ? (V.success(t11.message), xe2(null), setTimeout(() => {
-      window.location.reload();
+      if (typeof window.__lpReload === 'function') { window.__lpReload(0); } else { window.location.reload(); }
     }, 1200)) : V.error(t11.message);
   }, [Te2, Ee2] = (0, z.useState)(false), [De2, Oe2] = (0, z.useState)(`set`), [ke2, Ae2] = (0, z.useState)(``), [je2, Ne2] = (0, z.useState)(``), [Pe2, Fe2] = (0, z.useState)(false), [Ie2, Le2] = (0, z.useState)(``), [Re2, ze2] = (0, z.useState)(``), [Be2, Ve2] = (0, z.useState)({}), He2 = (0, z.useRef)(null), We2 = (0, z.useRef)(null), Ge2 = (0, z.useRef)(null), Ke2 = (0, z.useRef)(null), [qe2, Je2] = (0, z.useState)(false), [Ye2, Xe2] = (0, z.useState)(null), [Ze2, Qe2] = (0, z.useState)({ name: ``, amount: ``, category: ``, accountId: ``, type: `expense`, period: `monthly`, weekday: 1, dayOfMonth: 1, monthOfYear: 1, startDate: ``, endType: `never`, endDate: ``, maxOccurrences: 12, merchant: ``, item: `` }), $e2 = (e11) => {
     var _a2, _b2;

@@ -46,6 +46,15 @@ public class AppBridge {
     }
 
     @JavascriptInterface
+    public void coverDone() {
+        // 新界面已经渲染出来了，可以撤掉重载期间的遮罩
+        try {
+            activity.hideCover();
+        } catch (Exception ignored) {
+        }
+    }
+
+    @JavascriptInterface
     public void invoke(final int id, final String method, final String argsJson) {
         pool.execute(() -> {
             String payload;

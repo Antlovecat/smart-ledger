@@ -114,7 +114,8 @@
           try {
             sessionStorage.setItem("ledgerpro:auto-login", "1");
             sessionStorage.setItem("ledgerpro:unlocked", "1");
-            location.reload();
+            if (typeof window.__lpReload === "function") window.__lpReload(0);
+            else location.reload();
           } catch (e) {}
         }, 1200);
       }

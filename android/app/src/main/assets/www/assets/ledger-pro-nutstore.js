@@ -206,14 +206,26 @@
       if (!r.exists) throw new Error("坚果云上还没有备份文件，请先备份一次");
       var local = readData();
       var merged = mergeData(local, r.data);
+      // 同步是把两端按 id 并集，删除不在其中：先按删除墓碑剔掉已删流水，避免删掉的又并回来
+      var drop = 0;
+      if (window.__lpTomb) {
+        var f = window.__lpTomb.filter(merged.transactions || []);
+        merged.transactions = f.list;
+        drop = f.dropped;
+      }
       try { localStorage.setItem(BK_KEY, JSON.stringify(local)); } catch (e) {}
-      if (!writeData(merged)) throw new Error("本机存储空间不足，写入失败");
-      if (!silent) toast("已从坚果云恢复并合并，正在刷新…");
-      setTimeout(function () {
-        try { sessionStorage.setItem("ledgerpro:unlocked", "1"); } catch (e) {}
-        location.reload();
-      }, 600);
-      return { ok: true, count: (merged.transactions || []).length };
+      // 优先让应用自己导入整库（界面即时刷新，不整页重载，就不会闪白）
+      var applied = window.__lpApplyData ? window.__lpApplyData(merged) : false;
+      if (!applied && !writeData(merged)) throw new Error("本机存储空间不足，写入失败");
+      if (!silent) toast(drop ? ("已从坚果云恢复并合并，按删除记录清理 " + drop + " 条") : "已从坚果云恢复并合并");
+      if (!applied) {
+        setTimeout(function () {
+          try { sessionStorage.setItem("ledgerpro:unlocked", "1"); } catch (e) {}
+          if (typeof window.__lpReload === "function") window.__lpReload(0);
+          else location.reload();
+        }, 600);
+      }
+      return { ok: true, count: (merged.transactions || []).length, dropped: drop };
     }).catch(function (err) {
       if (!silent) toast("恢复失败：" + (err && err.message ? err.message : "网络异常"), 3600);
       return { ok: false, error: String(err && err.message || err) };

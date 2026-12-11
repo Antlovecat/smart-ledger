@@ -1,4 +1,9 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+// 首屏底色：同步后的整页重载会短暂白屏，页面一渲染就把底色铺上（早于样式表生效）
+try {
+  webFrame.insertCSS('html,body{background-color:#f9f8f6 !important;}');
+} catch (e) { /* 忽略 */ }
 
 // 预加载脚本运行在渲染进程，不能直接访问主进程 app 模块。
 let appVersion = '0.0.0';
@@ -21,6 +26,22 @@ contextBridge.exposeInMainWorld('appNative', {
   platform: process.platform,
   version: appVersion,
   isOffline: true,
+  // 需要时请主进程把窗口重新聚焦（同步重载后键盘输入失效的兜底）
+  focusWindow: () => {
+    try { return ipcRenderer.invoke('app:focus').catch(() => false); } catch (e) { return Promise.resolve(false); }
+  },
+  // 强制“释放激活 → 重新激活”一次：同步、原生确认框之后键盘打不进字时用
+  refocus: () => {
+    try { return ipcRenderer.invoke('app:refocus').catch(() => false); } catch (e) { return Promise.resolve(false); }
+  },
+  // 由主进程盖一层同色遮罩再重载，规避重载瞬间白屏
+  reloadApp: () => {
+    try { return ipcRenderer.invoke('app:reload').catch(() => false); } catch (e) { return Promise.resolve(false); }
+  },
+  // 新界面渲染好了，可以让主进程把遮罩撤掉
+  coverDone: () => {
+    try { ipcRenderer.send('app:cover-done'); } catch (e) { /* 忽略 */ }
+  },
   // 采集当前 localStorage 全量快照（由主进程定时/退出前写盘）
   getStorageSnapshot: () => {
     const out = {};
