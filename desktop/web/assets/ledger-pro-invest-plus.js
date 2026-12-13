@@ -922,7 +922,7 @@
     for (var i = 0; i < cards.length; i++) {
       var labelEl = cards[i].querySelector('.text-muted-foreground');
       if (!labelEl) continue;
-      var label = labelEl.textContent.replace('含贵金属/期货', '').trim();
+      var label = labelEl.textContent.replace('含贵金属/期货/理财', '').replace('含贵金属/期货', '').trim();
       var valEl = labelEl.parentElement.querySelector('.text-2xl');
       if (!valEl) continue;
       if (label === '持仓市值') valEl.textContent = '¥' + fmt(value);
@@ -944,13 +944,15 @@
     if (!grid) return;
     var alt = altTotals();
     var base = basePortfolio();
-    if (!(alt.value || alt.cost || alt.pnl)) {
+    var w = (window.LedgerWealth && typeof window.LedgerWealth.totals === 'function')
+      ? window.LedgerWealth.totals() : { value: 0, cost: 0, pnl: 0 };
+    if (!(alt.value || alt.cost || alt.pnl || w.value || w.cost || w.pnl)) {
       if (kpiPatched) paintKpi(base.value, base.cost, base.pnl, base.cost > 0 ? base.pnl / base.cost * 100 : 0);
       return;
     }
-    var value = base.value + alt.value;
-    var cost = base.cost + alt.cost;
-    var pnl = base.pnl + alt.pnl;
+    var value = base.value + alt.value + num(w.value);
+    var cost = base.cost + alt.cost + num(w.cost);
+    var pnl = base.pnl + alt.pnl + num(w.pnl);
     var rate = cost > 0 ? pnl / cost * 100 : 0;
     paintKpi(value, cost, pnl, rate);
   }
@@ -965,7 +967,7 @@
     var s = document.createElement('span');
     s.className = 'lp-alt-hint';
     s.style.cssText = 'font-size:10px;color:#94a3b8;margin-left:4px;';
-    s.textContent = '含贵金属/期货';
+    s.textContent = '含贵金属/期货/理财';
     label.appendChild(s);
   }
 
