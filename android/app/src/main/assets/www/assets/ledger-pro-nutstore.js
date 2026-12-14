@@ -133,7 +133,60 @@
     });
   }
 
-  function pushRemote(cfg, data) {
+  /* ---------------- 云端多份备份：主文件 + 每日存档 ---------------- */
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function dayKey(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function dailyFileName(cfg, day) {
+    var f = fileName(cfg);
+    var i = f.lastIndexOf("/");
+    var dir = i > 0 ? f.slice(0, i + 1) : "";
+    var base = i > 0 ? f.slice(i + 1) : f;
+    return dir + base.replace(/\.json$/i, "") + "-" + day + ".json";
+  }
+  function urlOfName(cfg, name) { return baseUrl(cfg) + encPath(name); }
+  /* 读某个文件：不存在返回 null，其它错误抛出让上层提示 */
+  function getFile(cfg, name) {
+    return request({
+      method: "GET",
+      url: urlOfName(cfg, name),
+      headers: { Authorization: authHeader(cfg), "Accept": "application/json" }
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || "网络请求失败");
+      if (r.status === 404) return null;
+      if (r.status !== 200) throw new Error(describeStatus(r.status));
+      var payload = null;
+      try { payload = JSON.parse(r.body || "{}"); } catch (e) { return null; }
+      var data = payload && payload.data ? payload.data : payload;
+      if (!data || !Array.isArray(data.transactions)) return null;
+      return { name: name, data: data, savedAt: (payload && payload.savedAt) || "", count: data.transactions.length };
+    });
+  }
+  /* 主文件 + 最近 8 天的每日存档，全部读回来（缺的跳过） */
+  function fetchAllCopies(cfg) {
+    var names = [fileName(cfg)];
+    var today = new Date();
+    for (var i = 0; i < 8; i++) {
+      var d = new Date(today.getTime() - i * 86400000);
+      names.push(dailyFileName(cfg, dayKey(d)));
+    }
+    var seen = {};
+    var uniq = names.filter(function (n) { var k = n.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    return uniq.reduce(function (p, name) {
+      return p.then(function (acc) {
+        return getFile(cfg, name).then(function (f) {
+          if (f) acc.push(f);
+          return acc;
+        }, function (err) {
+          if (!acc.length) throw err;
+          return acc;
+        });
+      });
+    }, Promise.resolve([])).then(function (list) {
+      return { ok: true, copies: list };
+    });
+  }
+
+  function pushRemote(cfg, data, toName) {
     var payload = {
       app: "smart-ledger",
       kind: "backup",
@@ -147,7 +200,7 @@
     return probeDir(cfg).then(function () {
       return request({
         method: "PUT",
-        url: fileUrl(cfg),
+        url: toName ? urlOfName(cfg, toName) : fileUrl(cfg),
         headers: {
           Authorization: authHeader(cfg),
           "Content-Type": "application/json; charset=utf-8",
@@ -188,13 +241,29 @@
     return out;
   }
 
-  function backupNow(cfg, silent) {
+  /* 备份前先比一比：云端那份比本机还全就绝不覆盖（误删后最怕自动备份把好数据冲掉） */
+  function backupNow(cfg, silent, force) {
     var data = readData();
-    try { localStorage.setItem(BK_KEY, JSON.stringify(data)); } catch (e) {}
-    return pushRemote(cfg, data).then(function (r) {
-      try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) {}
-      if (!silent) toast("已备份到坚果云");
-      return { ok: true, size: r.size };
+    var localCount = (data.transactions || []).length;
+    return fetchRemote(cfg).then(function (r) {
+      var remoteCount = (r && r.exists && r.data && Array.isArray(r.data.transactions)) ? r.data.transactions.length : 0;
+      if (!force && remoteCount > localCount) {
+        if (!silent) toast("云端备份比本机多 " + (remoteCount - localCount) + " 条，已取消备份以免覆盖好数据；可先点「合并恢复」找回", 4200);
+        return { ok: false, skipped: true, remoteCount: remoteCount, localCount: localCount };
+      }
+      try { localStorage.setItem(BK_KEY, JSON.stringify(data)); } catch (e) {}
+      return pushRemote(cfg, data).then(function (res) {
+        try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) {}
+        // 每日存档：今天的存档如果比本机少，就用本机补上，误删时可回到前几天
+        var dname = dailyFileName(cfg, dayKey(new Date()));
+        return getFile(cfg, dname).then(function (old) {
+          if (old && old.count >= localCount) return { ok: true, size: res.size };
+          return pushRemote(cfg, data, dname).then(function () { return { ok: true, size: res.size }; }, function () { return { ok: true, size: res.size }; });
+        }, function () { return { ok: true, size: res.size }; });
+      });
+    }).then(function (out) {
+      if (!silent && out && out.ok) toast("已备份到坚果云");
+      return out;
     }).catch(function (err) {
       if (!silent) toast("备份失败：" + (err && err.message ? err.message : "网络异常"), 3600);
       return { ok: false, error: String(err && err.message || err) };
@@ -202,11 +271,21 @@
   }
 
   function restoreMerge(cfg, silent) {
-    return fetchRemote(cfg).then(function (r) {
-      if (!r.exists) throw new Error("坚果云上还没有备份文件，请先备份一次");
+    return fetchAllCopies(cfg).then(function (all) {
+      var copies = (all && all.copies) || [];
+      if (!copies.length) throw new Error("坚果云上还没有备份文件，请先备份一次");
       var local = readData();
-      var merged = mergeData(local, r.data);
-      // 同步是把两端按 id 并集，删除不在其中：先按删除墓碑剔掉已删流水，避免删掉的又并回来
+      var merged = local;
+      copies.forEach(function (c) { merged = mergeData(merged, c.data); });
+      // 云端有的记录说明只是本机误删，把对应的删除墓碑撤掉，别再被过滤跑掉
+      try {
+        var ids = [];
+        copies.forEach(function (c) {
+          (c.data.transactions || []).forEach(function (t) { if (t && t.id) ids.push(t.id); });
+        });
+        if (window.__lpTomb && window.__lpTomb.forget && ids.length) window.__lpTomb.forget(ids);
+      } catch (e) { /* 忽略 */ }
+      // 仍然按删除墓碑剔掉“云端也没有、本机删过”的残留，避免删掉的又并回来
       var drop = 0;
       if (window.__lpTomb) {
         var f = window.__lpTomb.filter(merged.transactions || []);
@@ -216,7 +295,10 @@
       try { localStorage.setItem(BK_KEY, JSON.stringify(local)); } catch (e) {}
       // 优先让应用自己导入整库（界面即时刷新，不整页重载，就不会闪白）
       var applied = window.__lpApplyData ? window.__lpApplyData(merged) : false;
-      if (!applied && !writeData(merged)) throw new Error("本机存储空间不足，写入失败");
+      if (!applied) {
+        try { localStorage.setItem("ledgerpro:pending-restore-v1", JSON.stringify(merged)); } catch (e) { /* 忽略 */ }
+        if (!writeData(merged)) throw new Error("本机存储空间不足，写入失败");
+      }
       if (!silent) toast(drop ? ("已从坚果云恢复并合并，按删除记录清理 " + drop + " 条") : "已从坚果云恢复并合并");
       if (!applied) {
         setTimeout(function () {
@@ -225,7 +307,49 @@
           else location.reload();
         }, 600);
       }
-      return { ok: true, count: (merged.transactions || []).length, dropped: drop };
+      return { ok: true, count: (merged.transactions || []).length, dropped: drop, copies: copies.length };
+    }).catch(function (err) {
+      if (!silent) toast("恢复失败：" + (err && err.message ? err.message : "网络异常"), 3600);
+      return { ok: false, error: String(err && err.message || err) };
+    });
+  }
+
+  /* 以云端为准：整本换成云端那份，本机多出来的记录清掉（误删后要“完全回到备份那天”用这个） */
+  function restoreCloudWins(cfg, silent) {
+    return fetchAllCopies(cfg).then(function (all) {
+      var copies = ((all && all.copies) || []).slice();
+      if (!copies.length) throw new Error("坚果云上还没有备份文件，请先备份一次");
+      // 主文件优先，同条数时取最新的；条数不同则取最全的那份
+      copies.sort(function (a, b) {
+        if (b.count !== a.count) return b.count - a.count;
+        return String(b.savedAt).localeCompare(String(a.savedAt));
+      });
+      var pick = copies[0];
+      if (!pick.data || !Array.isArray(pick.data.accounts)) throw new Error("云端备份内容不完整，无法整本恢复");
+      var local = readData();
+      var backup = JSON.parse(JSON.stringify(pick.data));
+      try { localStorage.setItem(BK_KEY, JSON.stringify(local)); } catch (e) {}
+      // 云端记录一票通过：把这些 id 从删除清单里撤掉
+      try {
+        var ids = (backup.transactions || []).map(function (t) { return t && t.id; }).filter(Boolean);
+        if (window.__lpTomb && window.__lpTomb.forget && ids.length) window.__lpTomb.forget(ids);
+      } catch (e) { /* 忽略 */ }
+      var applied = window.__lpApplyData ? window.__lpApplyData(backup) : false;
+      if (!applied) {
+        try { localStorage.setItem("ledgerpro:pending-restore-v1", JSON.stringify(backup)); } catch (e) { /* 忽略 */ }
+        if (!writeData(backup)) throw new Error("本机存储空间不足，写入失败");
+      } else if (((JSON.parse(localStorage.getItem(KEY) || "{}").transactions || []).length) !== (backup.transactions || []).length) {
+        try { localStorage.setItem("ledgerpro:pending-restore-v1", JSON.stringify(backup)); } catch (e) { /* 忽略 */ }
+      }
+      if (!silent) toast("已用云端备份整本覆盖本机");
+      if (!applied) {
+        setTimeout(function () {
+          try { sessionStorage.setItem("ledgerpro:unlocked", "1"); } catch (e) {}
+          if (typeof window.__lpReload === "function") window.__lpReload(0);
+          else location.reload();
+        }, 600);
+      }
+      return { ok: true, count: (backup.transactions || []).length, savedAt: pick.savedAt, file: pick.name };
     }).catch(function (err) {
       if (!silent) toast("恢复失败：" + (err && err.message ? err.message : "网络异常"), 3600);
       return { ok: false, error: String(err && err.message || err) };
@@ -274,7 +398,8 @@
       '    <span style="font-size:11px;color:#8a94a6" class="lp-nut-last"></span>' +
       '    <div style="display:flex;gap:8px">' +
       '      <button class="lp-btn ghost lp-nut-test">测试连接</button>' +
-      '      <button class="lp-btn ghost lp-nut-restore">从云端恢复</button>' +
+      '      <button class="lp-btn ghost lp-nut-restore">合并恢复</button>' +
+      '      <button class="lp-btn ghost lp-nut-restore-all">以云端为准覆盖本机</button>' +
       '      <button class="lp-btn lp-nut-backup">立即备份</button>' +
       '    </div>' +
       '  </div>' +
@@ -314,10 +439,15 @@
       var c = save();
       if (!hasAuth(c)) { stateEl.textContent = "账号和应用密码都要填"; return; }
       stateEl.textContent = "正在连接坚果云…";
-      fetchRemote(c).then(function (r) {
-        stateEl.textContent = r.exists
-          ? "连接成功，云端已有备份" + (r.savedAt ? "（" + fmtTime(new Date(r.savedAt)) + "）" : "") + "，本机 " + ((readData().transactions || []).length) + " 笔流水"
-          : "连接成功，云端还没有备份，可以点「立即备份」";
+      fetchAllCopies(c).then(function (all) {
+        var copies = ((all && all.copies) || []).slice();
+        var localN = (readData().transactions || []).length;
+        if (!copies.length) { stateEl.textContent = "连接成功，云端还没有备份，可以点「立即备份」"; return; }
+        copies.sort(function (a, b) { return b.count - a.count; });
+        var best = copies[0];
+        stateEl.textContent = "连接成功，云端最全的一份 " + best.count + " 笔流水（共 " + copies.length + " 份备份）" +
+          (best.savedAt ? "，时间 " + fmtTime(new Date(best.savedAt)) : "") + "；本机 " + localN + " 笔" +
+          (best.count > localN ? "，云端比本机多 " + (best.count - localN) + " 笔，可点「合并恢复」找回" : "");
       }).catch(function (err) {
         stateEl.textContent = "连接失败：" + (err && err.message ? err.message : "网络异常");
       });
@@ -331,6 +461,8 @@
         if (r.ok) {
           stateEl.textContent = "已备份到坚果云（" + Math.round(r.size / 1024) + " KB）";
           lastEl.textContent = "上次备份 " + fmtTime(new Date());
+        } else if (r.skipped) {
+          stateEl.textContent = "已跳过：云端那份比本机多 " + (r.remoteCount - r.localCount) + " 笔流水。要找回请点「合并恢复」；确认要用本机覆盖云端，请点「以云端为准覆盖本机」后再备份。";
         } else {
           stateEl.textContent = "备份失败：" + (r.error || "网络异常");
         }
@@ -343,7 +475,33 @@
       stateEl.textContent = "正在下载并合并…";
       restoreMerge(c, true).then(function (r) {
         if (r.ok) {
-          stateEl.textContent = "已恢复，当前 " + r.count + " 笔流水，正在刷新…";
+          stateEl.textContent = "已合并恢复，当前 " + r.count + " 笔流水，正在刷新…";
+        } else {
+          stateEl.textContent = "恢复失败：" + (r.error || "网络异常");
+        }
+      });
+    });
+
+    mask.querySelector(".lp-nut-restore-all").addEventListener("click", function () {
+      var c = save();
+      if (!hasAuth(c)) { stateEl.textContent = "账号和应用密码都要填"; return; }
+      var btn = mask.querySelector(".lp-nut-restore-all");
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = "1";
+        btn.textContent = "再点一次确认覆盖";
+        stateEl.textContent = "「以云端为准」会把本机账本整本换成云端备份，本机多出来的记录会被清掉；覆盖前会自动在本机留一份快照。";
+        setTimeout(function () {
+          btn.dataset.armed = "";
+          btn.textContent = "以云端为准覆盖本机";
+        }, 5000);
+        return;
+      }
+      btn.dataset.armed = "";
+      btn.textContent = "以云端为准覆盖本机";
+      stateEl.textContent = "正在下载云端备份…";
+      restoreCloudWins(c, true).then(function (r) {
+        if (r.ok) {
+          stateEl.textContent = "已用云端备份整本覆盖（" + r.count + " 笔流水），正在刷新…";
         } else {
           stateEl.textContent = "恢复失败：" + (r.error || "网络异常");
         }
@@ -361,6 +519,7 @@
     if (sameDay) return;
     backupNow(cfg, true).then(function (r) {
       if (r && r.ok) toast("已自动备份到坚果云");
+      else if (r && r.skipped) toast("云端备份比本机多 " + (r.remoteCount - r.localCount) + " 条，已跳过自动备份；可在坚果云面板点「合并恢复」找回", 4200);
     });
   }
 
@@ -368,5 +527,5 @@
   
   setTimeout(autoBackup, 12000);
 
-  window.ledgerProNutstore = { open: openPanel, backup: function () { return backupNow(getCfg(), false); }, restore: function () { return restoreMerge(getCfg(), false); }, config: getCfg };
+  window.ledgerProNutstore = { open: openPanel, backup: function () { return backupNow(getCfg(), false); }, restore: function () { return restoreMerge(getCfg(), false); }, restoreAll: function () { return restoreCloudWins(getCfg(), false); }, config: getCfg };
 })();

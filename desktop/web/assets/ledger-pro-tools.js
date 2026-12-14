@@ -489,9 +489,24 @@
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]);
   }
+  /* 推给手机的数据里带上“电脑已删除的流水 id”，手机合并时会照着清掉自己的副本，
+     否则一笔在电脑删了、手机还留着的记录会永远差一条。 */
+  function seedPayload(d, replaceAll) {
+    const copy = JSON.parse(JSON.stringify(d || {}));
+    try {
+      const tomb = window.__lpTomb ? window.__lpTomb.load() : {};
+      copy.appSettings = copy.appSettings || {};
+      const ext = Object.assign({}, copy.appSettings.lpExt || {}, { deletedTx: tomb });
+      // 打上“整本覆盖”标记：手机拉到这份数据后直接把本机账本换成电脑这份，不再按 id 合并
+      if (replaceAll) ext.replaceAll = Date.now();
+      else delete ext.replaceAll;
+      copy.appSettings.lpExt = ext;
+    } catch (e) { /* 忽略 */ }
+    return JSON.stringify(copy);
+  }
   async function openSync() {
     // 打开面板前先把电脑当前账本推给手机，保证手机看到的“电脑端 N 笔”是最新的
-    try { await window.ledgerPro.lanSeed(JSON.stringify(readData())); } catch (e) { /* 忽略 */ }
+    try { await window.ledgerPro.lanSeed(seedPayload(readData())); } catch (e) { /* 忽略 */ }
     const mask = el("div", "lp-modal-mask");
     mask.innerHTML = `
       <div class="lp-modal" style="width:min(820px,94vw)">
@@ -510,7 +525,8 @@
               <div class="lp-sync-step">
                 1. 手机连上和电脑同一个 WiFi<br/>
                 2. 微信/相机扫左侧二维码，或手机浏览器输入上面的地址<br/>
-                3. 手机上记的账先存在电脑的“待同步”里，回来后点下面的按钮合入
+                3. 手机上记的账先存在电脑的“待同步”里，回来后点下面的按钮合入<br/>
+                4. 电脑误删了记录：先在手机上点「测试连接 / 智能同步」，再点「以手机为准恢复电脑」整本拿回来
               </div>
               <div class="lp-pending">
                 <div class="lp-pending-title"><span>手机待同步记录</span><span class="lp-pending-count">--</span></div>
@@ -523,7 +539,8 @@
         <div class="lp-modal-foot">
           <span style="font-size:11px;color:#8a94a6" class="lp-sync-status">正在获取电脑地址…</span>
           <div style="display:flex;gap:8px">
-            <button class="lp-btn ghost lp-reseed">刷新数据到手机</button>
+            <button class="lp-btn ghost lp-reseed">电脑覆盖手机</button>
+            <button class="lp-btn ghost lp-fromphone">以手机为准恢复电脑</button>
             <button class="lp-btn lp-merge" disabled>同步手机记录</button>
           </div>
         </div>
@@ -540,7 +557,7 @@
     const reseedBtn = mask.querySelector(".lp-reseed");
     async function renderQR(info2) {
       const data = readData();
-      await window.ledgerPro.lanSeed(JSON.stringify(data));
+      await window.ledgerPro.lanSeed(seedPayload(data));
       if (!info2 || !info2.ok) {
         qrBox.innerHTML = '<div style="font-size:12px;color:#c53030">同步服务未启动</div>';
         status.textContent = "同步服务未启动，请重启软件";
@@ -604,7 +621,24 @@
       const desktopCount = (d.transactions || []).length;
       const phoneCount = desktopCount + fresh.length;
       if (!fresh.length) {
-        toast(tombDropped ? ("手机待同步记录都已在账本里或已在本机删除（跳过 " + tombDropped + " 条）") : "手机待同步记录都已在账本里，无需重复导入");
+        if (tombDropped) {
+          // 这些记录电脑上已经删了，手机还留着：把删除清单一起推给手机，两边才会一致
+          const ask = window.confirm(
+            "手机待同步的 " + tombDropped + " 条记录，电脑上已经删除过（所以没有导入）。\n\n" +
+            "是否同时从手机删掉这 " + tombDropped + " 条，让两边条数一致？\n" +
+            "选“确定”后，请在手机上再点一次「智能同步」完成清理。"
+          );
+          await window.ledgerPro.lanAck(recs.map((r) => r.id));
+          if (ask) {
+            await window.ledgerPro.lanSeed(seedPayload(readData()));
+            toast("已把删除记录同步给手机，请在手机端点一次「智能同步」");
+          } else {
+            toast("已保留手机上这 " + tombDropped + " 条，电脑账本没有改动");
+          }
+          refreshPending();
+          return;
+        }
+        toast("手机待同步记录都已在账本里，无需重复导入");
         await window.ledgerPro.lanAck(recs.map((r) => r.id));
         refreshPending();
         return;
@@ -644,7 +678,7 @@
         return;
       }
       await window.ledgerPro.lanAck(ids.concat(recs.filter((r) => fresh.indexOf(r) < 0).map((r) => r.id)));
-      await window.ledgerPro.lanSeed(JSON.stringify(d));
+      await window.ledgerPro.lanSeed(seedPayload(d));
       mask.remove();
       // 同步期间弹过原生确认框，Windows 上窗口激活状态可能已经丢了（点输入框不出光标），补一次
       if (typeof window.__lpRefocus === "function") window.__lpRefocus();
@@ -662,13 +696,73 @@
       const cnt = (d.transactions || []).length;
       const accs = (d.accounts || []).length;
       const ok = window.confirm(
-        "本次将把电脑端账本推送到手机：流水 " + cnt + " 条、账户 " + accs + " 个。\n" +
-        "手机上已有的记录不会被删除，只补充缺失的数据。\n\n是否推送？"
+        "本次会用电脑端账本整本覆盖手机：流水 " + cnt + " 条、账户 " + accs + " 个。\n" +
+        "手机上多出来的记录会被清掉（手机原有数据不保留）。\n\n" +
+        "覆盖后请到手机上点一次「智能同步」生效。是否继续？"
       );
       if (!ok) return;
-      const pushed = await window.ledgerPro.lanSeed(JSON.stringify(d));
-      toast(pushed ? "已把电脑最新账本推到手机" : "推送失败");
+      const pushed = await window.ledgerPro.lanSeed(seedPayload(d, true));
+      toast(pushed ? "已把电脑账本设为整本覆盖，到手机上点一次「智能同步」" : "推送失败");
       refreshPending();
+    });
+
+    /* 以手机为准整本恢复电脑：手机误删/电脑误删时用来把整本拿回来 */
+    const phoneBtn = mask.querySelector(".lp-fromphone");
+    phoneBtn.addEventListener("click", async () => {
+      if (!window.ledgerPro || typeof window.ledgerPro.lanPhone !== "function") {
+        toast("当前版本不支持读取手机账本，请重启软件后再试");
+        return;
+      }
+      let r = null;
+      try { r = await window.ledgerPro.lanPhone(); } catch (e) { r = null; }
+      if (!r || !r.data) {
+        toast("还没有拿到手机账本：请先在手机上打开同步面板点一次「测试连接」或「智能同步」");
+        return;
+      }
+      let pd = null;
+      try { pd = JSON.parse(r.data); } catch (e) { pd = null; }
+      if (!pd || !Array.isArray(pd.accounts)) { toast("手机账本解析失败"); return; }
+      const local = readData();
+      const lc = (local.transactions || []).length;
+      const pc = (pd.transactions || []).length;
+      const when = r.at ? new Date(r.at).toLocaleString("zh-CN") : "未知";
+      const ok = window.confirm(
+        "将以手机账本整本覆盖电脑：\n\n" +
+        "手机端 " + pc + " 条流水 / " + (pd.accounts || []).length + " 个账户（上传于 " + when + "）\n" +
+        "电脑端 " + lc + " 条流水 / " + (local.accounts || []).length + " 个账户\n\n" +
+        "覆盖后电脑与手机完全一致，电脑上多出来的记录会被清掉（删除记录一并作废）。\n" +
+        "覆盖前会在本机存一份快照，可在「设置 → 数据快照」找回。\n\n" +
+        "确定用手机账本覆盖电脑吗？"
+      );
+      if (!ok) return;
+      try {
+        localStorage.setItem("ledgerpro:pre-overwrite-v1", JSON.stringify({ at: Date.now(), data: local }));
+      } catch (e) { /* 忽略 */ }
+      // 手机上有这些记录，说明电脑是误删：把对应删除墓碑撤掉，避免下次合并又被剔掉
+      try {
+        const ids = (pd.transactions || []).map((t) => t && t.id).filter(Boolean);
+        if (window.__lpTomb && window.__lpTomb.forget) window.__lpTomb.forget(ids);
+      } catch (e) { /* 忽略 */ }
+      const applied = window.__lpApplyData ? window.__lpApplyData(pd) : false;
+      if (!applied) {
+        // 应用在运行时会把内存里的旧状态回写，先暂存整本，下次启动读数据前落盘
+        try { localStorage.setItem("ledgerpro:pending-restore-v1", JSON.stringify(pd)); } catch (e) { /* 忽略 */ }
+        if (!writeData(pd)) { toast("写入失败"); return; }
+      } else {
+        await new Promise((r) => setTimeout(r, 900));
+        if (((readData().transactions || []).length) !== pc) {
+          try { localStorage.setItem("ledgerpro:pending-restore-v1", JSON.stringify(pd)); } catch (e) { /* 忽略 */ }
+        }
+      }
+      try {
+        await window.ledgerPro.lanAck((window._lpPending || []).map((x) => x.id));
+        await window.ledgerPro.lanSeed(seedPayload(readData()));
+      } catch (e) { /* 忽略 */ }
+      mask.remove();
+      if (typeof window.__lpRefocus === "function") window.__lpRefocus();
+      toast("已用手机账本覆盖电脑：" + pc + " 条流水");
+      if (applied) refreshPending();
+      else reloadApp();
     });
     const info = await window.ledgerPro.lanInfo();
     await renderQR(info);
@@ -685,7 +779,7 @@
     if (!window.ledgerPro) return;
     try {
       const info = await window.ledgerPro.lanInfo();
-      if (info && info.ok) await window.ledgerPro.lanSeed(JSON.stringify(readData()));
+      if (info && info.ok) await window.ledgerPro.lanSeed(seedPayload(readData()));
       const recs = await window.ledgerPro.lanPull();
       const badge = document.querySelector(".lp-dock-btn .dot-badge");
       if (badge && recs) {

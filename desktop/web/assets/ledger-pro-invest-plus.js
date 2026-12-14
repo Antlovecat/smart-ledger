@@ -1012,6 +1012,23 @@
     syncPageKpi();
   }
 
+  /* 对外暴露投资总市值：基金/存单 + 贵金属/期货 + 定期理财，供「净资产」口径复用 */
+  window.__lpInvestTotals = function () {
+    try {
+      var alt = altTotals();
+      var base = basePortfolio();
+      var w = (window.LedgerWealth && typeof window.LedgerWealth.totals === 'function')
+        ? window.LedgerWealth.totals() : { value: 0, cost: 0, pnl: 0 };
+      return {
+        value: num(base.value) + num(alt.value) + num(w.value),
+        cost: num(base.cost) + num(alt.cost) + num(w.cost),
+        pnl: num(base.pnl) + num(alt.pnl) + num(w.pnl)
+      };
+    } catch (e) {
+      return { value: 0, cost: 0, pnl: 0 };
+    }
+  };
+
   window.addEventListener('ledger:metals', function () {
     renderMetalPos();
     syncPageKpi();

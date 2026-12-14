@@ -11,6 +11,19 @@
     window.__BASENAME__ = "/";
   </script>
   <script>
+    /* 恢复类操作（以手机为准 / 以云端为准）在应用已启动时写不进 React 状态，
+       就先把整本暂存到 pending-restore，下次启动在应用读数据之前落盘，避免被旧状态覆盖 */
+    (function () {
+      try {
+        var KEY = 'ledgerpro:pending-restore-v1';
+        var raw = localStorage.getItem(KEY);
+        if (!raw || raw.length < 20) return;
+        localStorage.setItem('__miaoda___global____:__app_pac_all_data_v1', raw);
+        localStorage.removeItem(KEY);
+      } catch (e) { /* 忽略 */ }
+    })();
+  </script>
+  <script>
     /* 自动登录期间不要闪出登录页：只要有自动登录标记，先把页面藏起来，进到应用内再显示 */
     (function () {
       try {
@@ -68,6 +81,9 @@
 <script defer src="./assets/ledger-pro-lock-fix.js"></script>
 <script defer src="./assets/ledger-pro-sv-todo.js"></script>
 <script defer src="./assets/ledger-pro-log-clean.js"></script>
+<script defer src="./assets/ledger-pro-theme.js"></script>
+<script defer src="./assets/ledger-pro-mobile-shell.js"></script>
+<script defer src="./assets/ledger-pro-networth.js"></script>
   <script defer src="./assets/ledger-pro-unlock-once.js"></script>
   <script defer src="./assets/ledger-pro-focus-guard.js"></script>
 </body>

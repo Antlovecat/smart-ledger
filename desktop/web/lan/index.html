@@ -112,6 +112,18 @@
   function writeLocal(d){
     try { localStorage.setItem(LOCAL_KEY, JSON.stringify(d)); } catch(e){}
   }
+  // 把手机整本账本传给电脑：电脑误删时可以「以手机为准恢复电脑」
+  async function uploadFull(d){
+    try {
+      const body = d || readLocal();
+      if (!body || !(body.accounts || []).length) return false;
+      const r = await fetch(API('/api/phone-data'), {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ data: JSON.stringify(body) })
+      });
+      const j = await r.json();
+      return !!(j && j.ok);
+    } catch(e){ return false; }
+  }
   function readPending(){
     try { const a = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; }
   }
@@ -149,6 +161,7 @@
       if (!local) { local = remote; writeLocal(local); }
       state = local;
       pendingCount = readPending().length;
+      uploadFull(local);
       $('conn').textContent = '已连接电脑 · 数据更新于 ' + new Date(j.updatedAt || Date.now()).toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
       $('pendingTip').textContent = '手机本地新增：' + pendingCount + ' 笔（点“与电脑同步”比对后再上传）';
       fillSelects();
@@ -251,6 +264,16 @@
       const j = await r.json();
       if(!j.ok){ toast(j.error || '读取电脑数据失败'); btn.disabled = false; return; }
       const remote = JSON.parse(j.data || '{}');
+      // 电脑点了「电脑覆盖手机」：整本换成电脑那份
+      if (remote.appSettings && remote.appSettings.lpExt && remote.appSettings.lpExt.replaceAll) {
+        if (!window.confirm('电脑要求用它的账本整本覆盖手机：' + ((remote.transactions || []).length) + ' 条流水。\n\n手机本地多出来的记录会被清掉，确定吗？')) { btn.disabled = false; return; }
+        writeLocal(remote); writePending([]); state = remote; pendingCount = 0;
+        try { uploadFull(remote); } catch (e) { }
+        fillSelects(); render();
+        $('pendingTip').textContent = '手机本地新增：0 笔（已按电脑账本整本覆盖）';
+        toast('已用电脑账本整本覆盖手机');
+        btn.disabled = false; return;
+      }
       const local = readLocal() || remote;
       const ls = stats(local), rs = stats(remote);
       const pend = readPending();
@@ -273,15 +296,17 @@
         if (!pj.ok) throw new Error(pj.error || '上传失败');
       }
       // 以电脑为基准合并：电脑较新/较多的记录 + 手机本地仍有但电脑没有的记录
+      const remoteTomb = (remote.appSettings && remote.appSettings.lpExt && remote.appSettings.lpExt.deletedTx) || {};
       const merged = JSON.parse(JSON.stringify(remote));
       merged.transactions = merged.transactions || [];
       const seen = {};
       merged.transactions.forEach(t => { if (t && t.id) seen[t.id] = 1; });
-      (local.transactions || []).forEach(t => { if (t && t.id && !seen[t.id]) { merged.transactions.push(t); seen[t.id] = 1; } });
+      (local.transactions || []).forEach(t => { if (t && t.id && !seen[t.id] && !remoteTomb[t.id]) { merged.transactions.push(t); seen[t.id] = 1; } });
       writeLocal(merged);
       writePending([]);
       state = merged;
       pendingCount = 0;
+      uploadFull(merged);
       fillSelects(); render();
       $('pendingTip').textContent = '手机本地新增：0 笔（已同步到电脑 ' + up.length + ' 条）';
       toast('同步完成：上传 ' + up.length + ' 条，导入电脑新增 ' + down.length + ' 条');

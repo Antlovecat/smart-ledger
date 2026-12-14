@@ -181,6 +181,8 @@ public class AppBridge {
                 return Remote.lanPull(args.optString(0, ""), args.optString(1, ""));
             case "lanPush":
                 return Remote.lanPush(args.optString(0, ""), args.optString(1, ""), args.optString(2, "[]"));
+            case "lanUpload":
+                return Remote.lanUpload(args.optString(0, ""), args.optString(1, ""), args.optString(2, ""));
             case "ping":
                 return ok();
             default:

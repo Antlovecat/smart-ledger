@@ -109,30 +109,100 @@ public class MainActivity extends Activity {
 
     public void hideCover() {
         runOnUiThread(() -> {
-            if (cover != null) cover.setVisibility(View.GONE);
+            if (cover == null || cover.getVisibility() != View.VISIBLE) return;
+            cover.animate().alpha(0f).setDuration(180).withEndAction(() -> {
+                if (cover != null) {
+                    cover.setVisibility(View.GONE);
+                    cover.setAlpha(1f);
+                }
+            }).start();
         });
     }
 
-    /** 页面重载期间盖住的遮罩：不只是一块白底，带进度和文字，避免被当成卡死 */
+    /** 启动/重载期间的过渡页：应用图标 + 每日金句 + 细进度，加载完淡出，避免白屏空等 */
     private View buildCover() {
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setBackgroundColor(Color.parseColor("#F9F8F6"));
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setBackgroundColor(Color.parseColor("#F9F8F6"));
-        box.setVisibility(View.GONE);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        boxLp.gravity = Gravity.CENTER;
+        wrap.addView(box, boxLp);
+
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        icon.setImageResource(getApplicationInfo().icon);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        box.addView(icon, iconLp);
+        // 图标轻微呼吸，说明没卡死
+        android.animation.ObjectAnimator breathe = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                icon,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.06f, 1f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.06f, 1f));
+        breathe.setDuration(1600);
+        breathe.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        breathe.start();
+
+        TextView name = new TextView(this);
+        name.setText("智能记账本");
+        name.setTextColor(Color.parseColor("#0F172A"));
+        name.setTextSize(19);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nameLp.topMargin = dp(14);
+        box.addView(name, nameLp);
+
+        TextView quote = new TextView(this);
+        quote.setText(dailyQuote());
+        quote.setTextColor(Color.parseColor("#64748B"));
+        quote.setTextSize(13);
+        quote.setGravity(Gravity.CENTER);
+        quote.setPadding(dp(34), 0, dp(34), 0);
+        LinearLayout.LayoutParams quoteLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        quoteLp.topMargin = dp(10);
+        box.addView(quote, quoteLp);
 
         ProgressBar pb = new ProgressBar(this);
-        box.addView(pb);
+        pb.setIndeterminate(true);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        pbLp.topMargin = dp(26);
+        box.addView(pb, pbLp);
 
-        TextView tv = new TextView(this);
-        tv.setText("正在刷新账本…");
-        tv.setTextColor(Color.parseColor("#64748B"));
-        tv.setTextSize(13);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+        TextView hint = new TextView(this);
+        hint.setText("正在准备账本…");
+        hint.setTextColor(Color.parseColor("#94A3B8"));
+        hint.setTextSize(11);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = 22;
-        box.addView(tv, lp);
-        return box;
+        hintLp.topMargin = dp(10);
+        box.addView(hint, hintLp);
+
+        wrap.setVisibility(View.VISIBLE);
+        return wrap;
+    }
+
+    private int dp(int v) {
+        return Math.round(getResources().getDisplayMetrics().density * v);
+    }
+
+    /** 按日期轮换一句与记账相关的话，纯装饰，不联网 */
+    private String dailyQuote() {
+        String[] quotes = {
+                "记清楚每一笔，心里才有底。",
+                "今天的账记完，明天才轻松。",
+                "钱花在哪儿，日子就长什么样。",
+                "不嫌一笔小，怕的是漏了一笔。",
+                "账本是过去的记录，也是下一刻的底气。",
+                "存下的不只是钱，还有选择权。",
+                "该花的花，该记的记。",
+                "月末对得上账，是一种踏实的快乐。"
+        };
+        int day = (int) ((System.currentTimeMillis() / 86400000L) % quotes.length);
+        return quotes[Math.abs(day) % quotes.length];
     }
 
     public void evalJs(String code) {
@@ -199,15 +269,15 @@ public class MainActivity extends Activity {
         @Override
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
-            // 新页开始的瞬间先盖住，避免白底一闪
-            if (cover != null) cover.setVisibility(View.VISIBLE);
+            // 新页开始的瞬间先盖住，避免白底一闪；页面自己会尽早回报 coverDone
+            if (cover != null) { cover.setAlpha(1f); cover.setVisibility(View.VISIBLE); }
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
-            // 先等页面自己回报渲染完成；没回报的话两秒后兜底撤掉
-            if (cover != null) cover.postDelayed(() -> hideCover(), 2000);
+            // 页面通常会在渲染出登录卡片/主界面时主动 coverDone；这里只做很短时间的兜底
+            if (cover != null) cover.postDelayed(() -> hideCover(), 700);
         }
 
         @Override

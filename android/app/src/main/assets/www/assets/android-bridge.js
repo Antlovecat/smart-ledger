@@ -445,16 +445,45 @@
     var remote;
     try { remote = JSON.parse(r.data || '{}'); } catch (e) { return { ok: false, error: '电脑账本解析失败' }; }
     var local = readData();
-    var merged = mergeLedgers(local, remote);
-    // 删除墓碑：本机删掉的流水不再被电脑旧数据并回来
-    var drop = 0;
-    if (window.__lpTomb) {
-      var tf = window.__lpTomb.filter(merged.transactions || []);
-      merged.transactions = tf.list;
-      drop = tf.dropped;
+    var ext = (remote.appSettings && remote.appSettings.lpExt) || {};
+    var merged;
+    if (ext.replaceAll) {
+      // 电脑点过「电脑覆盖手机」：以电脑整本为准，手机多出来的记录会被清掉
+      merged = remote;
+      if (local.privacyPasswordHash && !merged.privacyPasswordHash) merged.privacyPasswordHash = local.privacyPasswordHash;
+      if (local.loginPassword && !merged.loginPassword) merged.loginPassword = local.loginPassword;
+      if (local.passwordHint && !merged.passwordHint) merged.passwordHint = local.passwordHint;
+      if (window.__lpTomb) window.__lpTomb.clear();
+    } else {
+      merged = mergeLedgers(local, remote);
+      // 电脑那边删掉的流水：先认下删除标记，再过滤，避免被手机旧数据并回来
+      if (window.__lpTomb && ext.deletedTx) {
+        try { window.__lpTomb.add(Object.keys(ext.deletedTx)); } catch (e) { /* 忽略 */ }
+      }
+      // 删除墓碑：本机删掉的流水不再被电脑旧数据并回来
+      var drop = 0;
+      if (window.__lpTomb) {
+        var tf = window.__lpTomb.filter(merged.transactions || []);
+        merged.transactions = tf.list;
+        drop = tf.dropped;
+      }
+      if (!writeData(merged)) return { ok: false, error: '本机空间不足，写入失败' };
+      uploadFull(f.host, f.token);
+      return { ok: true, remote: remote, local: local, merged: merged, dropped: drop, replaced: false };
     }
     if (!writeData(merged)) return { ok: false, error: '本机空间不足，写入失败' };
-    return { ok: true, remote: remote, local: local, merged: merged, dropped: drop };
+    uploadFull(f.host, f.token);
+    return { ok: true, remote: remote, local: local, merged: merged, dropped: 0, replaced: true };
+  }
+
+  // 把手机整本账本传给电脑，电脑端「以手机为准恢复电脑」时用得上
+  function uploadFull(host, token) {
+    if (!host || !token) return;
+    try {
+      var data = localStorage.getItem(DATA_KEY);
+      if (!data || data.length < 2) return;
+      call('lanUpload', [host, token, data]).catch(function () { /* 忽略 */ });
+    } catch (e) { /* 忽略 */ }
   }
 
   // 合并完不必整页重载：交给应用自己导入（界面立刻刷新，不闪白）；失败才回退重载
@@ -472,6 +501,7 @@
       var r = await call('lanTest', [f.host, f.token]);
       if (!r || !r.ok) { setStatus(mask, '❌ ' + ((r && r.error) || '连接失败')); return; }
       savePeer(f.host, f.token);
+      uploadFull(f.host, f.token);
       var ls = ledgerStats(readData());
       setStatus(mask, '✅ 已连接<br>手机端 ' + ls.count + ' 笔流水／' + ls.accounts + ' 个账户，最新 ' + (ls.latest || '—') +
         '<br>电脑端 ' + r.transactions + ' 笔，数据时间 ' + fmtDate(r.updatedAt) +

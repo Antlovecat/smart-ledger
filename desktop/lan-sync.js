@@ -32,7 +32,7 @@ function lanAddresses() {
 }
 
 function createLanSync({ webDir, storePath, log }) {
-  let store = { data: '', updatedAt: 0, pending: [], token: '' };
+  let store = { data: '', updatedAt: 0, pending: [], token: '', phoneData: '', phoneAt: 0 };
   let server = null;
   let port = 0;
   let token = '';
@@ -46,6 +46,8 @@ function createLanSync({ webDir, storePath, log }) {
           store.updatedAt = s.updatedAt || 0;
           store.pending = Array.isArray(s.pending) ? s.pending : [];
           store.token = typeof s.token === 'string' ? s.token : '';
+          store.phoneData = typeof s.phoneData === 'string' ? s.phoneData : '';
+          store.phoneAt = s.phoneAt || 0;
         }
       }
     } catch (e) {
@@ -180,6 +182,27 @@ function createLanSync({ webDir, storePath, log }) {
       return;
     }
 
+    // 手机把整本账本传上来：电脑误删后可以「以手机为准」把整本覆盖回去
+    if (urlPath === '/api/phone-data' && req.method === 'POST') {
+      readBody(req, (body) => {
+        const raw = body && (typeof body.data === 'string' ? body.data : null);
+        if (!raw || raw.length < 2) {
+          json(res, 400, { ok: false, error: '参数错误' });
+          return;
+        }
+        store.phoneData = raw;
+        store.phoneAt = Date.now();
+        save();
+        json(res, 200, { ok: true, at: store.phoneAt });
+      });
+      return;
+    }
+
+    if (urlPath === '/api/phone-data' && req.method === 'GET') {
+      json(res, 200, { ok: true, at: store.phoneAt, data: store.phoneData });
+      return;
+    }
+
     if (urlPath === '/api/pending' && req.method === 'GET') {
       json(res, 200, { ok: true, records: store.pending });
       return;
@@ -253,6 +276,18 @@ function createLanSync({ webDir, storePath, log }) {
     return store.pending.length;
   }
 
+  function phone() {
+    return { data: store.phoneData, at: store.phoneAt };
+  }
+
+  function seedPhone(dataString) {
+    if (typeof dataString !== 'string') return false;
+    store.phoneData = dataString;
+    store.phoneAt = Date.now();
+    save();
+    return true;
+  }
+
   function close() {
     if (server) {
       try { server.close(); } catch (e) { /* 忽略 */ }
@@ -260,7 +295,7 @@ function createLanSync({ webDir, storePath, log }) {
     }
   }
 
-  return { listen, info, seed, pull, ack, close, getPort: () => port };
+  return { listen, info, seed, pull, ack, phone, seedPhone, close, getPort: () => port };
 }
 
 module.exports = { createLanSync, lanAddresses };

@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('ledgerPro', {
   lanSeed: (data) => ipcRenderer.invoke('lan:seed', data),
   lanPull: () => ipcRenderer.invoke('lan:pull'),
   lanAck: (ids) => ipcRenderer.invoke('lan:ack', ids),
+    lanPhone: () => ipcRenderer.invoke('lan:phone'),
   indexHistory: (key) => ipcRenderer.invoke('pro:index-history', key),
   altHistory: (key) => ipcRenderer.invoke('pro:alt-history', key),
   stockQuote: (code) => ipcRenderer.invoke('pro:stock-quote', code),

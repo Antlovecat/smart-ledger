@@ -379,6 +379,24 @@ public class Remote {
         }
     }
 
+    // 把手机整本账本传给电脑，电脑误删时可以「以手机为准」整本恢复
+    public static JSONObject lanUpload(String host, String token, String dataJson) {
+        try {
+            if (dataJson == null || dataJson.length() < 2) return error("账本为空，无法上传");
+            JSONObject body = new JSONObject();
+            body.put("data", dataJson);
+            String resp = httpPostJson(api(host, token, "/api/phone-data"), body.toString(), 30000);
+            JSONObject j = new JSONObject(resp);
+            if (!j.optBoolean("ok")) return error(j.optString("error", "上传失败"));
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("at", j.optLong("at", 0));
+            return out;
+        } catch (Exception e) {
+            return error("上传整本失败：" + msg(e));
+        }
+    }
+
     // ===== 通用 HTTP（坚果云 WebDAV 备份）=====
     // 只放行 GET / PUT / DELETE，够备份与恢复用；返回状态码与响应文本，便于前端区分
     // 401（账号或应用密码不对）、404（还没有备份）、409（目录不存在）等情况。

@@ -554,21 +554,7 @@
     var list = (d.accounts || []).filter(function (a) { return a && a.id !== acc.id; });
     if (list.length === (d.accounts || []).length) { toast("账户不存在，可能已被删除"); return; }
     markPurged(acc);
-    // 只留一条名称占位记录：流水里的账户列还能对得上，列表里看不到
-    list.push({
-      id: acc.id,
-      name: acc.name,
-      type: acc.type || "credit_card",
-      currency: acc.currency || "CNY",
-      initialBalance: 0,
-      initialBalanceDate: "2000-01-01",
-      balance: 0,
-      archived: true,
-      isHidden: true,
-      sortIndex: 9999,
-      source: "manual",
-      createdAt: acc.createdAt || new Date().toISOString()
-    });
+    // 账户对象整个删掉（列表、统计、下拉都不会再出现）；历史流水的账户名由本脚本从登记表补回去
     d.accounts = list;
     d.updatedAt = new Date().toISOString().slice(0, 10);
     var applied = window.__lpApplyData ? window.__lpApplyData(d) : false;
@@ -579,6 +565,96 @@
     toast("已彻底删除：" + acc.name + "，历史流水保留");
     closeMasks();
     setTimeout(function () { if (closedAccounts().length) showClosedList(); }, 60);
+  }
+
+  /* 账户删掉后，应用按 accountId 查名字会得到空字符串——流水里那一列就白了。
+     这里在渲染后把空着的账户列补回名字（只追加自己的 span，不动 React 的节点）。 */
+  function fillPurgedNames() {
+    var map = purgedMap();
+    var ids = Object.keys(map);
+    if (!ids.length) return;
+    var rows = document.querySelectorAll("tr");
+    if (!rows.length) return;
+    var d = readData();
+    var txs = (d.transactions || []).filter(function (t) { return t && map[t.accountId]; });
+    if (!txs.length) return;
+    var pool = {};
+    txs.forEach(function (t) {
+      var sign = (t.type === "income" || t.type === "transfer_in") ? "+" : "-";
+      // 只按「日期 + 收支方向 + 金额」配对：摘要列第一行是 item、第二行才是商户，取哪个都对不准
+      var k = String(t.date || "").slice(5) + "|" + sign + (Math.abs(Number(t.amount) || 0)).toFixed(2);
+      var nm = map[t.accountId];
+      nm = nm && (nm.name || nm);
+      (pool[k] = pool[k] || []).push(nm || "");
+    });
+    [].forEach.call(rows, function (row) {
+      var cells = row.children;
+      if (!cells || cells.length < 6) return;
+      var dateCell = cells[0];
+      var dateTxt = (dateCell.innerText || "").trim().split("\n");
+      var md = dateTxt[0] || "";
+      if (!/^\d{2}-\d{2}$/.test(md)) return;
+      var amtCell = null;
+      for (var i = 2; i < cells.length; i++) {
+        if (/^[-+]?¥[\d,]+\.\d{2}$/.test((cells[i].innerText || "").trim())) { amtCell = cells[i]; break; }
+      }
+      if (!amtCell) return;
+      var amt = (amtCell.innerText || "").trim();
+      var sign = amt.charAt(0) === "+" ? "+" : "-";
+      var num = amt.replace(/[^\d.]/g, "");
+      var key = md + "|" + sign + num;
+      var names = pool[key];
+      if (!names || !names.length) return;
+      // 账户列：金额列之后、操作列之前的那个单元格；账户被删后这里会显示「未知账户」
+      var accCell = null;
+      for (var j = 0; j < cells.length; j++) {
+        var c = cells[j];
+        if (c === dateCell || c === cells[1] || c === amtCell) continue;
+        var ct = (c.innerText || "").trim();
+        if ((ct === "" || ct === "未知账户") && !c.querySelector("button")) { accCell = c; break; }
+      }
+      if (!accCell) return;
+      var shown = (accCell.dataset.lpPurgedName || "");
+      if (shown === names[0] && accCell.querySelector(".lp-purged-name")) return;
+      accCell.dataset.lpPurgedName = names[0];
+      if ((accCell.innerText || "").trim() === "未知账户") {
+        // 把 React 写的「未知账户」压成 0 号字（不改它的文字节点），用我们自己的 span 顶上来
+        accCell.style.fontSize = "0px";
+        accCell.style.color = "transparent";
+      }
+      var sp = accCell.querySelector(".lp-purged-name");
+      if (!sp) {
+        sp = document.createElement("span");
+        sp.className = "lp-purged-name";
+        sp.style.cssText = "font-size:12px;line-height:1.4;color:#64748b;";
+        accCell.appendChild(sp);
+      }
+      sp.textContent = names[0];
+    });
+  }
+
+  /* 老版本彻底删除留下过“名称占位账户”，这里顺手清掉，避免统计里多出账户。
+     注意：apply 有可能被上层拒掉，所以写完要回读校验，没清掉就退回直接写存储。 */
+  function cleanupPurgedStubs() {
+    var map = purgedMap();
+    var ids = Object.keys(map);
+    if (!ids.length) return true;
+    var d = readData(true);
+    var before = (d.accounts || []).length;
+    if (!before) return true;
+    var list = (d.accounts || []).filter(function (a) { return !(a && map[a.id]); });
+    if (list.length === before) return true;
+    d.accounts = list;
+    dropCache();
+    try { if (window.__lpApplyData) window.__lpApplyData(d); } catch (e) { /* 忽略 */ }
+    dropCache();
+    var still = (readData(true).accounts || []).filter(function (a) { return a && map[a.id]; }).length;
+    if (still) {
+      try { writeData(d); } catch (e) { /* 忽略 */ }
+      dropCache();
+      still = (readData(true).accounts || []).filter(function (a) { return a && map[a.id]; }).length;
+    }
+    return still === 0;
   }
 
   function closeMasks() {
@@ -669,6 +745,7 @@
   }
 
   var catDone = false;
+  var stubTries = 0;
   function boot() {
     ensureStyle();
     var busy = false;
@@ -677,11 +754,16 @@
       busy = true;
       try {
         if (!catDone && appReady()) { ensureCategory(); catDone = true; }
+        // 占位账户清理：清不掉就间隔重试几次（React 可能把自己的旧状态回写回来）
+        if (appReady() && stubTries < 8) {
+          if (cleanupPurgedStubs()) stubTries = 8; else stubTries++;
+        }
         var dlg = currentDialog();
         if (dlg) patchDialog(dlg);
         decorateCards();
         ensureClosedEntry();
         hideClosedOptions();
+        fillPurgedNames();
       } catch (e) { /* 忽略 */ }
       busy = false;
     }

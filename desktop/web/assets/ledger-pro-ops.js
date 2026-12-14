@@ -515,10 +515,24 @@
     return pill;
   }
 
+  /* 锁屏/进入页（还没输密码进来）时不显示撤销气泡，免得在登录页右下角露出来 */
+  function onEntryPage() {
+    try {
+      var nodes = document.querySelectorAll('#app-lock-password, input[placeholder="请输入登录密码"]');
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') return true;
+      }
+      var root = document.getElementById('root');
+      if (root && !root.children.length) return true;
+    } catch (e) { }
+    return false;
+  }
+
   function renderPill() {
     var arr = loadHist();
     var el = ensurePill();
-    if (!arr.length) { el.classList.remove('show'); return; }
+    if (!arr.length || onEntryPage()) { el.classList.remove('show'); return; }
     el.classList.add('show');
     $('span', el).textContent = arr[0].label;
     var badge = el.querySelector('b');
@@ -630,6 +644,8 @@
     decorateConfirm();
     if (!pill) ensurePill();
     else if (!pill.isConnected) { pill = null; ensurePill(); renderPill(); }
+    // 进入页（锁屏/登录）不管历史里有没有记录都不显示撤销气泡
+    if (pill && pill.isConnected && onEntryPage()) { pill.classList.remove('show'); return; }
     // 页面重载（同步后会整体刷新）会让按钮丢掉 show，历史其实还在，这里补回来
     if (pill && pill.isConnected && !pill.classList.contains('show') && loadHist().length) renderPill();
   }

@@ -591,6 +591,7 @@ ipcMain.handle('lan:info', () => (lanSync ? lanSync.info() : { ok: false }));
 ipcMain.handle('lan:seed', (event, data) => (lanSync ? lanSync.seed(data) : false));
 ipcMain.handle('lan:pull', () => (lanSync ? lanSync.pull() : []));
 ipcMain.handle('lan:ack', (event, ids) => (lanSync ? lanSync.ack(ids) : 0));
+    ipcMain.handle('lan:phone', () => (lanSync ? lanSync.phone() : { data: '', at: 0 }));
 
 // ===== 内置识别（本机语音 + 通用 OCR）=====
 ipcMain.handle('ai:stt', async (event, base64) => {

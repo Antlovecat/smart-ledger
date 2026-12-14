@@ -45,6 +45,50 @@
 
   var TEXT_RX = /^(\s*)([a-z][a-z0-9_-]{1,36})(\s+)([\u4e00-\u9fa5].*)$/;
 
+  /* ---------- 分类 ID → 中文名：老数据 / 手机同步进来的记录可能存的是 cat_xxx ---------- */
+  var DATA_KEY = '__miaoda___global____:__app_pac_all_data_v1';
+  var ID_NAME = Object.create(null);
+
+  function loadMap() {
+    ID_NAME = Object.create(null);
+    try {
+      var d = JSON.parse(localStorage.getItem(DATA_KEY) || '{}') || {};
+      (d.categories || []).forEach(function (c) {
+        if (c && c.id) ID_NAME[String(c.id)] = String(c.name || c.id);
+      });
+    } catch (e) { /* 忽略 */ }
+    return ID_NAME;
+  }
+
+  function fixOne(item, changed) {
+    if (!item || !item.category) return;
+    var v = String(item.category);
+    if (ID_NAME[v] && ID_NAME[v] !== v) { item.category = ID_NAME[v]; changed.n++; }
+  }
+
+  /* 把库里存成 cat_xxx 的分类改回中文名，改完交给应用自己导入（界面立刻正确） */
+  function fixStored() {
+    loadMap();
+    var changed = { n: 0 };
+    var d;
+    try { d = JSON.parse(localStorage.getItem(DATA_KEY) || '{}') || {}; } catch (e) { return 0; }
+    (d.transactions || []).forEach(function (t) { fixOne(t, changed); });
+    (d.budgets || []).forEach(function (b) { fixOne(b, changed); });
+    (d.recurringRules || []).forEach(function (r) { fixOne(r, changed); });
+    if (!changed.n) return 0;
+    var applied = window.__lpApplyData ? window.__lpApplyData(d) : false;
+    if (!applied) {
+      try {
+        localStorage.setItem(DATA_KEY, JSON.stringify(d));
+        if (!sessionStorage.getItem('ledgerpro:catfix-reloaded')) {
+          sessionStorage.setItem('ledgerpro:catfix-reloaded', '1');
+          if (typeof window.__lpReload === 'function') window.__lpReload(0); else location.reload();
+        }
+      } catch (e) { /* 忽略 */ }
+    }
+    return changed.n;
+  }
+
   function cleanNode(node) {
     if (!node || node.nodeType !== 3) return;
     var parent = node.parentElement;
@@ -52,6 +96,12 @@
     var tag = (parent.tagName || '').toLowerCase();
     if (tag === 'script' || tag === 'style' || tag === 'textarea') return;
     var s = node.nodeValue || '';
+    // 整个文本就是一个分类 ID（cat_xxx）：直接换成中文名
+    var bare = s.trim();
+    if (bare && ID_NAME[bare] && ID_NAME[bare] !== bare) {
+      node.nodeValue = s.replace(bare, ID_NAME[bare]);
+      return;
+    }
     var m = s.match(TEXT_RX);
     if (!m) return;
     if (!known[m[2].toLowerCase()]) return;
@@ -108,12 +158,17 @@
   });
 
   function start() {
+    loadMap();
     refresh();
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     // 部分弹层在打开动画结束后才写入文本，再做两次兜底扫描
     setTimeout(refresh, 300);
     setTimeout(refresh, 900);
     setInterval(refresh, 1500);
+    // 数据层一次性修正：库里存着 cat_xxx 的分类改成中文名
+    setTimeout(fixStored, 1500);
+    setTimeout(fixStored, 12000);
+    setInterval(function () { loadMap(); fixStored(); }, 60000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
