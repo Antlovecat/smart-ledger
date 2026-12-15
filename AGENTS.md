@@ -90,7 +90,24 @@ harness 闲置会挂（`/json/list` 返回空）→ `Stop-Process electron` 重�
 3. 更新 `release-assets/latest.json` 与 `vX.Y.Z-notes.md`。
 4. REST 上传 Release 资产（exe、apk、source.zip、latest.json、notes）。
 5. `node tools/upload-source.js` 提交源码到仓库 main。
+6. **`node tools/make-version-json.js` 生成 `version.json`**（工程根 + 镜像根），必须在上传源码**之前**生成，否则 `version.json` 不会进仓库、手机端检查更新会 404。顺序应为：生成 version.json → 发布 Release → 提交源码。
 
 Token 只通过环境变量 `GITHUB_TOKEN` 传入，**不要写进任何文件或提交**。
+
+## 十、手机端应用内更新（v1.2.25 起）
+
+链路：`version.json`（jsDelivr，依次 cdn/fastly/raw）→ 候选下载源（局域网 `/update.apk` → 上次成功的源 → version.json 的 `urls`：gh-proxy / ghfast / GitHub 直连）→ 原生下载到 `cacheDir/updates` → `ACTION_VIEW` 调系统安装器覆盖安装。
+
+| 位置 | 职责 |
+| --- | --- |
+| `android/.../assets/ledger-pro-android-update.js` | 版本比对、逐源回退、轮询进度、调安装 |
+| `android/.../AppBridge.java` + `ApkProvider.java` | 原生下载线程、进度查询、content:// 暴露 APK、安装授权引导 |
+| `android/.../assets/ledger-pro-settings-about.js` | 设置页「关于与更新」卡（安卓分支） |
+| `offline-desktop/lan-sync.js` | `/update.apk`、`/update.json`（免同步码），读 `app.getPath('userData')/updates` |
+| `tools/make-version-json.js` | 读 `package.json` 版本 + APK，算 size/sha256，写 `version.json` |
+
+- 局域网源只在手机存过 `ledgerpro:android-peer` 且有同一网段的 IPv4 host 时生效；把 APK 放到 `%APPDATA%\smart-ledger-offline\updates\SmartLedger-latest.apk` 即可被手机下载。
+- `tools/upload-apk-nutstore.js` 可把 APK 覆盖上传到坚果云 `我的坚果云/updates/`（坚果云分享链接是网页不是直链，**没**写进 `version.json`，只作人工备用）。
+- 加速代理是否可用随网络变化：`gh-proxy.com` / `ghfast.top` 在 2026-12 实测可用，换代理改 `VERSION_URLS`/`urls` 即可。
 
 > 本仓库不含原始 React/TypeScript 前端工程，前端是构建产物 + `ledger-pro-*.js` 增强脚本。也就是说：外壳、原生能力、界面增强都能改，但不能从零重编译那部分 React 源码。
