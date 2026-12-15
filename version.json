@@ -1,15 +1,15 @@
 {
-  "version": "1.2.26",
-  "notes": "修复流水筛选选完 0 条、查看全部流水闪登录页、自定义图标污染头像与卡片小图标；账户管理与数据看板统一总资产口径（含投资市值）；手机端首页净资产不再空白",
+  "version": "1.2.27",
+  "notes": "手机端排版恢复原样、指纹解锁回归、关于页版本号恢复正常显示（1.2.26 误覆盖了安卓入口页）；电脑端检查更新可用（更新清单补齐桌面端字段）",
   "android": {
-    "versionCode": 333,
-    "size": 56117213,
-    "sha256": "5c729ca0772003fba782501ebce378ecdf41b51d14369a4c57ecbb6f579db941",
-    "notes": "修复流水筛选选完 0 条、查看全部流水闪登录页、自定义图标污染头像与卡片小图标；账户管理与数据看板统一总资产口径（含投资市值）；手机端首页净资产不再空白",
+    "versionCode": 334,
+    "size": 56117569,
+    "sha256": "be703573c76e786e5f361ac616707777b8a7321519056360215c762e1bca534b",
+    "notes": "手机端排版恢复原样、指纹解锁回归、关于页版本号恢复正常显示（1.2.26 误覆盖了安卓入口页）；电脑端检查更新可用（更新清单补齐桌面端字段）",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.27/SmartLedger-1.2.27.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.27/SmartLedger-1.2.27.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.27/SmartLedger-1.2.27.apk"
     ]
   }
 }

@@ -184,73 +184,20 @@
     return false;
   }
 
-  /* 就地清空筛选，不再整页刷新（避免闪回登录页） */
-  var DEFAULTS = { '全部账户': 1, '全部分类': 1, '全部类型': 1, '全部': 1 };
-
-  function pev(el, type) {
-    try {
-      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, button: 0 }));
-    } catch (e) { }
-  }
-
-  function wait(ms) {
-    return new Promise(function (r) { setTimeout(r, ms); });
-  }
-
-  function pickDefault(trigger) {
-    return new Promise(function (resolve) {
-      pev(trigger, 'pointerdown');
-      pev(trigger, 'pointerup');
-      try { trigger.click(); } catch (e) { }
-      wait(260).then(function () {
-        var opts = document.querySelectorAll('[role="option"]');
-        var def = null;
-        for (var i = 0; i < opts.length; i++) {
-          if (DEFAULTS[String(opts[i].textContent || '').trim()]) { def = opts[i]; break; }
-        }
-        if (!def) {
-          try { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) { }
-          resolve(false);
-          return;
-        }
-        pev(def, 'pointerdown');
-        pev(def, 'pointerup');
-        try { def.click(); } catch (e) { }
-        wait(280).then(function () { resolve(true); });
-      });
-    });
-  }
-
+  /* 清空筛选：走路由往返让页面组件重新挂载（React 自己把筛选状态重置），
+     不整页刷新，也就不用逐个数下拉框去点（点了不一定生效，用户会觉得"没反应"） */
   function resetFilters(card) {
-    var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    var ins = card.querySelectorAll('input');
-    for (var i = 0; i < ins.length; i++) {
-      if (!String(ins[i].value || '').trim()) continue;
+    var keep = location.pathname + location.search + location.hash;
+    try {
+      history.replaceState({}, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch (e) { }
+    setTimeout(function () {
       try {
-        setter.call(ins[i], '');
-        ins[i].dispatchEvent(new Event('input', { bubbles: true }));
-        ins[i].dispatchEvent(new Event('change', { bubbles: true }));
-      } catch (e) { }
-    }
-    var combos = card.querySelectorAll('button[role="combobox"]');
-    var list = [];
-    for (var j = 0; j < combos.length; j++) {
-      var t = String(combos[j].textContent || '').trim();
-      if (!DEFAULTS[t]) list.push(combos[j]);
-    }
-    if (!list.length) return;
-    (function step(k) {
-      if (k >= list.length) return;
-      var el = card.querySelectorAll('button[role="combobox"]');
-      // 重新按位置取当前节点，避免 React 重渲染后拿到旧引用
-      var target = null;
-      for (var m = 0; m < el.length; m++) {
-        var txt = String(el[m].textContent || '').trim();
-        if (!DEFAULTS[txt]) { target = el[m]; break; }
-      }
-      if (!target) { step(k + 1); return; }
-      pickDefault(target).then(function () { step(k + 1); });
-    })(0);
+        history.replaceState({}, '', keep || '/transactions');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      } catch (e) { location.href = keep || '/transactions'; }
+    }, 70);
   }
 
   function addSeeAll() {
@@ -260,10 +207,6 @@
     var card = cat.closest('.rounded-xl');
     if (!card) return;
     var row = card.querySelector('.lp-tx-all-row');
-    if (!filterActive(card)) {
-      if (row) row.style.display = 'none';
-      return;
-    }
     if (!row) {
       row = document.createElement('div');
       row.className = 'lp-tx-all-row';
@@ -273,7 +216,10 @@
       });
       card.insertBefore(row, card.firstElementChild);
     }
-    row.style.display = 'flex';
+    /* 行始终占位，只用可见性切换，避免筛选/清空时页面上下跳动 */
+    var active = filterActive(card);
+    row.style.visibility = active ? 'visible' : 'hidden';
+    row.style.pointerEvents = active ? 'auto' : 'none';
   }
 
   /* ---------------- 主循环 ---------------- */

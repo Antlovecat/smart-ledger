@@ -33,7 +33,12 @@
 `offline-desktop/web/**` 和 `android/app/src/main/assets/www/**` 是**两份内容相同的副本**：
 
 - 改 `assets/ledger-pro-*.js` 后必须 `Copy-Item` 到 android 那份，否则手机端不生效。
-- 两份 `index.html` 只有缩进不同（桌面版 script 行无前导空格，安卓版有 2 个空格），改内容时注意别把缩进改坏。
+- **`index.html` 两端不一样，绝对不要互相覆盖**（2026-12-15 v1.2.26 就因此翻车：手机端排版乱、指纹解锁消失、关于页版本显示"未知"）。安卓那份多出必须在最前面加载的：
+  - `<script src="./assets/android-bridge.js"></script>`（`window.ledgerPro` 原生桥：指纹、OCR、下载安装）
+  - `<script src="./assets/android-compat.js"></script>`（安卓样式/布局兼容）
+  - 末尾的 `ledger-pro-android-update.js`、`ledger-pro-settings-about.js`
+  桌面那份没有这三行，手机端用不到；反过来把桌面版拷过去就等于把原生能力和排版全删掉。
+- 改完 `index.html` 后用这条自检：`Select-String -Path android\app\src\main\assets\www\index.html -Pattern 'android-bridge|android-compat|android-update'`，三行都得在。
 
 ## 四、版本号规则
 
@@ -87,10 +92,12 @@ harness 闲置会挂（`/json/list` 返回空）→ `Stop-Process electron` 重�
 
 1. 同步 `smart-ledger-open-source` 镜像（`desktop/` ≈ `offline-desktop`，`android/` ≈ `android`）。
 2. 从镜像 robocopy 到临时目录（排除 `.git node_modules dist build .gradle`）打 `source.zip`。
-3. 更新 `release-assets/latest.json` 与 `vX.Y.Z-notes.md`。
-4. REST 上传 Release 资产（exe、apk、source.zip、latest.json、notes）。
-5. `node tools/upload-source.js` 提交源码到仓库 main。
-6. **`node tools/make-version-json.js` 生成 `version.json`**（工程根 + 镜像根），必须在上传源码**之前**生成，否则 `version.json` 不会进仓库、手机端检查更新会 404。顺序应为：生成 version.json → 发布 Release → 提交源码。
+3. **`node tools/make-latest-json.js` 生成 `latest.json`**：桌面端 `updater.js` 读的是顶层 `version`/`file`/`size`/`sha256`/`url`，光有 `platforms` 会报「远程更新清单格式不完整」。必须在 exe/apk 拷进 `release-assets` 之后跑，SHA-256 才对。
+4. 写 `vX.Y.Z-notes.md`（前两条短句会进 `latest.json` 的 notes，直接影响更新卡片文案）。
+5. REST 上传 Release 资产（exe、apk、source.zip、latest.json、notes）。
+6. `node tools/upload-source.js` 提交源码到仓库 main。
+7. **`node tools/make-version-json.js` 生成 `version.json`**（工程根 + 镜像根），必须在上传源码**之前**生成，否则 `version.json` 不会进仓库、手机端检查更新会 404。顺序应为：生成 version.json → 发布 Release → 提交源码。
+8. 发布后清 CDN：`https://purge.jsdelivr.net/gh/Antlovecat/smart-ledger@main/version.json`，再核对 cdn/fastly/raw 三个地址都已是新版本（fastly/gcore 可能要多等一会儿）。
 
 Token 只通过环境变量 `GITHUB_TOKEN` 传入，**不要写进任何文件或提交**。
 

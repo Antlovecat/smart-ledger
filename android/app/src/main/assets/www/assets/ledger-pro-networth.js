@@ -66,14 +66,12 @@
     var s = document.createElement('style');
     s.id = 'lp-nw-css';
     s.textContent = [
-      /* 用属性选择器隐藏 React 自己的数字：!important 不会因重渲染被清掉 */
-      '[data-lp-nw="1"]{font-size:0!important;color:transparent!important;line-height:0!important;}',
-      '[data-lp-nw="1"] .lp-nw-val{font-size:24px!important;line-height:1.2!important;font-weight:700!important;letter-spacing:-.01em;}',
-      '[data-lp-nw="1"] .lp-nw-sub{font-size:12px!important;line-height:1.7!important;font-weight:400!important;}',
-      '@media(min-width:768px){[data-lp-nw="1"] .lp-nw-val{font-size:30px!important;}}',
-      '.lp-nw-val{color:var(--foreground);display:inline-block;}',
-      '.lp-nw-val.lp-nw-neg{color:var(--destructive);}',
-      '.lp-nw-sub{color:var(--muted-foreground);display:inline-block;}',
+      /* 原生数字只做「透明」，不改变行高/字号，保证多张卡片数值仍在同一水平线 */
+      '[data-lp-nw="1"]{color:transparent!important;position:relative;}',
+      /* 自己的数字绝对定位覆盖在同一位置，字号继承原生那一行（30px/12px 各随其位） */
+      '[data-lp-nw="1"] .lp-nw-val{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;font-size:inherit;line-height:inherit!important;font-weight:700!important;letter-spacing:-.01em;white-space:nowrap;color:var(--foreground)!important;}',
+      '[data-lp-nw="1"] .lp-nw-sub{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;font-size:inherit;line-height:inherit!important;font-weight:400!important;white-space:nowrap;overflow:hidden;color:var(--muted-foreground)!important;}',
+      '.lp-nw-val.lp-nw-neg{color:var(--destructive)!important;}',
       '.lp-nw-sub b{color:var(--foreground);font-weight:600;}'
     ].join('\n');
     document.head.appendChild(s);
@@ -92,6 +90,23 @@
     if (node.getAttribute('data-lp-nw') !== '1') node.setAttribute('data-lp-nw', '1');
     if (span.textContent !== text) span.textContent = text;
     if (cls === 'lp-nw-val') span.classList.toggle('lp-nw-neg', !!neg);
+    fit(span, node);
+  }
+
+  /* 金额位数多时按容器宽度自动缩字号，避免数字冲出卡片 */
+  function fit(span, node) {
+    try {
+      span.style.fontSize = '';
+      var max = node.clientWidth || 0;
+      if (!max) return;
+      var size = parseFloat(getComputedStyle(span).fontSize) || 24;
+      var guard = 0;
+      while (span.scrollWidth > max + 1 && size > 12 && guard < 24) {
+        size -= 1;
+        span.style.fontSize = size + 'px';
+        guard++;
+      }
+    } catch (e) { /* 忽略 */ }
   }
 
   /* 兜底：属性还在但没有我们的节点（React 重建过），就撤掉属性让原生数字重新可见 */
