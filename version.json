@@ -3,8 +3,8 @@
   "notes": "手机端排版恢复原样、指纹解锁回归、关于页版本号恢复正常显示（1.2.26 误覆盖了安卓入口页）；电脑端检查更新可用（更新清单补齐桌面端字段）",
   "android": {
     "versionCode": 334,
-    "size": 56117569,
-    "sha256": "be703573c76e786e5f361ac616707777b8a7321519056360215c762e1bca534b",
+    "size": 56117769,
+    "sha256": "d60ea59067c5577e61395eac5b0332fc1bc4e1b72a0d1ae388c1db624b2334b9",
     "notes": "手机端排版恢复原样、指纹解锁回归、关于页版本号恢复正常显示（1.2.26 误覆盖了安卓入口页）；电脑端检查更新可用（更新清单补齐桌面端字段）",
     "urls": [
       "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.27/SmartLedger-1.2.27.apk",

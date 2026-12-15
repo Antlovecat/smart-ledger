@@ -7,6 +7,8 @@
   if (!window.AndroidNative) return;
 
   var VERSION_URLS = [
+    'https://gh-proxy.com/https://raw.githubusercontent.com/Antlovecat/smart-ledger/main/version.json',
+    'https://ghfast.top/https://raw.githubusercontent.com/Antlovecat/smart-ledger/main/version.json',
     'https://cdn.jsdelivr.net/gh/Antlovecat/smart-ledger@main/version.json',
     'https://fastly.jsdelivr.net/gh/Antlovecat/smart-ledger@main/version.json',
     'https://raw.githubusercontent.com/Antlovecat/smart-ledger/main/version.json'
@@ -77,18 +79,24 @@
   }
 
   function fetchVersion() {
-    var errors = [];
-    var chain = Promise.reject(new Error('init'));
-    VERSION_URLS.forEach(function (url) {
-      chain = chain.catch(function () {
-        return fetchJson(url).then(function (j) {
-          if (!j || !j.version) throw new Error('版本文件格式不正确');
-          return j;
-        });
+    // 多个源并行取，取版本号最高的那份：jsDelivr 的 @main 缓存最长 12 小时，
+    // 只认「第一个成功的源」会读到旧版本，导致明明有新版却提示已是最新。
+    var tasks = VERSION_URLS.map(function (url) {
+      return fetchJson(url).then(function (j) {
+        if (!j || !j.version) throw new Error('版本文件格式不正确');
+        return j;
       });
     });
-    return chain.catch(function (e) {
-      throw new Error('无法获取版本信息' + (e && e.message ? '（' + e.message + '）' : ''));
+    return Promise.all(tasks.map(function (p) {
+      return p.catch(function () { return null; });
+    })).then(function (list) {
+      var best = null;
+      list.forEach(function (j) {
+        if (!j) return;
+        if (!best || cmp(String(j.version), String(best.version)) > 0) best = j;
+      });
+      if (!best) throw new Error('无法获取版本信息');
+      return best;
     });
   }
 
