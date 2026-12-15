@@ -11,8 +11,22 @@
     window.__BASENAME__ = "/";
   </script>
   <script>
-    /* 以手机为准 / 以云端为准的整本恢复：应用在运行时会把内存旧状态回写，
-       所以先暂存，下次启动在应用读数据之前落盘 */
+    /* 分类筛选按 id 比较、流水里存的是分类名：这里提供 id→名称 的兜底映射，
+       让「分类=餐饮」这类筛选真正命中（流水页筛选失效的根因） */
+    window.__lpCatName = function (v) {
+      try {
+        var d = JSON.parse(localStorage.getItem('__miaoda___global____:__app_pac_all_data_v1') || '{}') || {};
+        var list = d.categories || [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].id === v) return String(list[i].name || v);
+        }
+      } catch (e) { /* 忽略 */ }
+      return v;
+    };
+  </script>
+  <script>
+    /* 恢复类操作（以手机为准 / 以云端为准）在应用已启动时写不进 React 状态，
+       就先把整本暂存到 pending-restore，下次启动在应用读数据之前落盘，避免被旧状态覆盖 */
     (function () {
       try {
         var KEY = 'ledgerpro:pending-restore-v1';
@@ -47,37 +61,36 @@
   </script>
   <link rel="stylesheet" href="./assets/index-B3EbDoOU.css" />
   <link rel="stylesheet" href="./assets/ledger-pro.css" />
-  <link rel="stylesheet" href="./assets/android-app.css" />
 </head>
 <body>
   <div id="root"></div>
-  <script src="./assets/android-bridge.js"></script>
   <script src="./assets/polyfills.js"></script>
-  <script src="./assets/android-compat.js"></script>
   <script type="module" src="./assets/index-CkllWgo0.js"></script>
   <script src="./assets/qrcode.js"></script>
   <script defer src="./assets/ledger-pro.js"></script>
   <script defer src="./assets/ledger-pro-tools.js"></script>
   <script defer src="./assets/ledger-pro-account-eye.js"></script>
   <script defer src="./assets/ledger-pro-ai.js"></script>
+  <script defer src="./assets/ledger-pro-category-zh.js"></script>
+  <script defer src="./assets/ledger-pro-settings-order.js"></script>
+  <script defer src="./assets/ledger-pro-mobile-ui.js"></script>
+<script defer src="./assets/ledger-pro-dashboard-edit.js"></script>
   <script defer src="./assets/ledger-pro-layout.js"></script>
   <script defer src="./assets/ledger-pro-market.js"></script>
   <script defer src="./assets/ledger-pro-invest-plus.js"></script>
   <script defer src="./assets/ledger-pro-invest-trend.js"></script>
-  <script defer src="./assets/ledger-pro-category-zh.js"></script>
-  <script defer src="./assets/ledger-pro-mobile-ui.js"></script>
-  <script defer src="./assets/ledger-pro-dashboard-edit.js"></script>
-  <script defer src="./assets/ledger-pro-smart-note.js"></script>
-  <script defer src="./assets/ledger-pro-cloud-sync.js"></script>
+  <script defer src="./assets/ledger-pro-updater.js"></script>
+  <script defer src="./assets/ledger-pro-settings-about.js"></script>
+<script defer src="./assets/ledger-pro-smart-note.js"></script>
+<script defer src="./assets/ledger-pro-cloud-sync.js"></script>
   <script defer src="./assets/ledger-pro-nutstore.js"></script>
   <script defer src="./assets/ledger-pro-bio-unlock.js"></script>
 <script defer src="./assets/ledger-pro-smart-capture.js"></script>
 <script defer src="./assets/ledger-pro-settings-nesting.js"></script>
-<script defer src="./assets/ledger-pro-settings-order.js"></script>
 <script defer src="./assets/ledger-pro-stored-value.js"></script>
-  <script defer src="./assets/ledger-pro-ops.js"></script>
-  <script defer src="./assets/ledger-pro-close-transfer.js"></script>
-  <script defer src="./assets/ledger-pro-invest-wealth.js"></script>
+<script defer src="./assets/ledger-pro-ops.js"></script>
+<script defer src="./assets/ledger-pro-close-transfer.js"></script>
+<script defer src="./assets/ledger-pro-invest-wealth.js"></script>
 <script defer src="./assets/ledger-pro-accounts-plus.js"></script>
 <script defer src="./assets/ledger-pro-lock-fix.js"></script>
 <script defer src="./assets/ledger-pro-sv-todo.js"></script>
@@ -87,27 +100,6 @@
 <script defer src="./assets/ledger-pro-networth.js"></script>
   <script defer src="./assets/ledger-pro-unlock-once.js"></script>
   <script defer src="./assets/ledger-pro-focus-guard.js"></script>
-  <script defer src="./assets/ledger-pro-android-update.js"></script>
-  <script defer src="./assets/ledger-pro-settings-about.js"></script>
-  <script>
-    /* 原生启动遮罩：一旦登录卡片或主界面渲染出来，立刻回报，别让过渡页多停留 */
-    (function () {
-      var done = false;
-      function report() {
-        if (done) return;
-        var lock = document.querySelector('#app-lock-password,input[placeholder="请输入登录密码"]');
-        var root = document.getElementById('root');
-        if (lock || (root && root.children.length)) {
-          done = true;
-          try { if (window.AndroidNative && window.AndroidNative.coverDone) window.AndroidNative.coverDone(); } catch (e) { }
-        }
-      }
-      var iv = setInterval(report, 50);
-      setTimeout(function () { clearInterval(iv); }, 15000);
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(report, 60); });
-      else setTimeout(report, 60);
-    })();
-  </script>
 </body>
 </html>
 

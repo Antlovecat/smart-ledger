@@ -11,6 +11,20 @@
     window.__BASENAME__ = "/";
   </script>
   <script>
+    /* 分类筛选按 id 比较、流水里存的是分类名：这里提供 id→名称 的兜底映射，
+       让「分类=餐饮」这类筛选真正命中（流水页筛选失效的根因） */
+    window.__lpCatName = function (v) {
+      try {
+        var d = JSON.parse(localStorage.getItem('__miaoda___global____:__app_pac_all_data_v1') || '{}') || {};
+        var list = d.categories || [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].id === v) return String(list[i].name || v);
+        }
+      } catch (e) { /* 忽略 */ }
+      return v;
+    };
+  </script>
+  <script>
     /* 恢复类操作（以手机为准 / 以云端为准）在应用已启动时写不进 React 状态，
        就先把整本暂存到 pending-restore，下次启动在应用读数据之前落盘，避免被旧状态覆盖 */
     (function () {

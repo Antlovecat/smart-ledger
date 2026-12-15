@@ -82,16 +82,25 @@
   /* 在 React 管理的文字节点旁追加自己的数字，React 重渲染后会自动补回 */
   function paint(node, text, cls, neg) {
     if (!node) return;
-    var wanted = '1';
-    if (node.getAttribute('data-lp-nw') !== wanted) node.setAttribute('data-lp-nw', wanted);
     var span = node.querySelector('.' + cls);
     if (!span) {
       span = document.createElement('span');
       span.className = cls;
       node.appendChild(span);
     }
+    /* 先有自己追加的节点，再加隐藏属性，避免出现「原数字被隐藏、新数字没插入」的空白 */
+    if (node.getAttribute('data-lp-nw') !== '1') node.setAttribute('data-lp-nw', '1');
     if (span.textContent !== text) span.textContent = text;
     if (cls === 'lp-nw-val') span.classList.toggle('lp-nw-neg', !!neg);
+  }
+
+  /* 兜底：属性还在但没有我们的节点（React 重建过），就撤掉属性让原生数字重新可见 */
+  function sweep() {
+    var nodes = document.querySelectorAll('[data-lp-nw="1"]');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!n.querySelector('.lp-nw-val') && !n.querySelector('.lp-nw-sub')) n.removeAttribute('data-lp-nw');
+    }
   }
 
   function cardOf(labelText) {
@@ -109,11 +118,21 @@
   }
 
   function patchDashboard() {
-    if (location.pathname !== '/') return;
+    var path = location.pathname;
+    /* 数据看板与账户管理都用同一套口径：总资产＝账户资产＋投资市值，净资产＝总资产−负债 */
+    if (path !== '/' && path !== '/accounts') return;
     var acc = accountsTotals();
     var inv = investValue();
     var totalAssets = acc.assets + inv.value;
     var net = totalAssets - acc.liab;
+
+    var assetCard = cardOf('总资产');
+    if (assetCard) {
+      var av = assetCard.querySelector('.tabular-nums');
+      paint(av, fmt(totalAssets), 'lp-nw-val', totalAssets < 0);
+      var asub = assetCard.querySelector('.lp-nw-sub');
+      if (asub) asub.textContent = '含投资 ' + fmt(inv.value);
+    }
 
     var netCard = cardOf('净资产');
     if (netCard) {
@@ -123,13 +142,14 @@
       var assetLine = null;
       for (var i = 0; i < subs.length; i++) {
         var tx = (subs[i].textContent || '').trim();
-        if (/^资产\s/.test(tx) && !subs[i].querySelector('.lp-nw-sub')) { assetLine = subs[i]; break; }
+        if (/^资产\s/.test(tx)) { assetLine = subs[i]; break; }
       }
       if (assetLine) {
         paint(assetLine, '资产 ' + fmt(totalAssets) + '（含投资 ' + fmt(inv.value) + '）', 'lp-nw-sub');
       }
     }
-    var liabCard = cardOf('负债');
+
+    var liabCard = cardOf('总负债') || cardOf('负债');
     if (liabCard) {
       var lv = liabCard.querySelector('.tabular-nums');
       paint(lv, fmt(acc.liab), 'lp-nw-val');
@@ -139,6 +159,7 @@
   function tick() {
     ensureCss();
     patchDashboard();
+    sweep();
   }
 
   /* React 重渲染会清掉我们追加的节点，用观察者尽快补回（自身写入时先断开，避免自激） */

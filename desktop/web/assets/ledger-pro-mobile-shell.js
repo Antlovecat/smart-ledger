@@ -184,6 +184,75 @@
     return false;
   }
 
+  /* 就地清空筛选，不再整页刷新（避免闪回登录页） */
+  var DEFAULTS = { '全部账户': 1, '全部分类': 1, '全部类型': 1, '全部': 1 };
+
+  function pev(el, type) {
+    try {
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, button: 0 }));
+    } catch (e) { }
+  }
+
+  function wait(ms) {
+    return new Promise(function (r) { setTimeout(r, ms); });
+  }
+
+  function pickDefault(trigger) {
+    return new Promise(function (resolve) {
+      pev(trigger, 'pointerdown');
+      pev(trigger, 'pointerup');
+      try { trigger.click(); } catch (e) { }
+      wait(260).then(function () {
+        var opts = document.querySelectorAll('[role="option"]');
+        var def = null;
+        for (var i = 0; i < opts.length; i++) {
+          if (DEFAULTS[String(opts[i].textContent || '').trim()]) { def = opts[i]; break; }
+        }
+        if (!def) {
+          try { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) { }
+          resolve(false);
+          return;
+        }
+        pev(def, 'pointerdown');
+        pev(def, 'pointerup');
+        try { def.click(); } catch (e) { }
+        wait(280).then(function () { resolve(true); });
+      });
+    });
+  }
+
+  function resetFilters(card) {
+    var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    var ins = card.querySelectorAll('input');
+    for (var i = 0; i < ins.length; i++) {
+      if (!String(ins[i].value || '').trim()) continue;
+      try {
+        setter.call(ins[i], '');
+        ins[i].dispatchEvent(new Event('input', { bubbles: true }));
+        ins[i].dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (e) { }
+    }
+    var combos = card.querySelectorAll('button[role="combobox"]');
+    var list = [];
+    for (var j = 0; j < combos.length; j++) {
+      var t = String(combos[j].textContent || '').trim();
+      if (!DEFAULTS[t]) list.push(combos[j]);
+    }
+    if (!list.length) return;
+    (function step(k) {
+      if (k >= list.length) return;
+      var el = card.querySelectorAll('button[role="combobox"]');
+      // 重新按位置取当前节点，避免 React 重渲染后拿到旧引用
+      var target = null;
+      for (var m = 0; m < el.length; m++) {
+        var txt = String(el[m].textContent || '').trim();
+        if (!DEFAULTS[txt]) { target = el[m]; break; }
+      }
+      if (!target) { step(k + 1); return; }
+      pickDefault(target).then(function () { step(k + 1); });
+    })(0);
+  }
+
   function addSeeAll() {
     if (location.pathname !== '/transactions') return;
     var cat = document.getElementById('category-filter');
@@ -200,8 +269,7 @@
       row.className = 'lp-tx-all-row';
       row.innerHTML = '<button type="button" class="lp-tx-all-btn">查看全部流水</button>';
       row.querySelector('button').addEventListener('click', function () {
-        try { sessionStorage.setItem('ledgerpro:unlocked', '1'); sessionStorage.setItem('ledgerpro:auto-login', '1'); } catch (e) { }
-        location.reload();
+        resetFilters(card);
       });
       card.insertBefore(row, card.firstElementChild);
     }

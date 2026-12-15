@@ -298,24 +298,36 @@
   }
 
   /* ---------- 自定义图标 ---------- */
+  /* 只替换真正的品牌标：头像（rounded-full）、无文字的浅色图标盘（bg-primary/10 且无文字）不替换 */
+  function logoEligible(n, txt) {
+    var cls = String(n.className || '');
+    if (/rounded-full/.test(cls)) return false;
+    if (/bg-primary\//.test(cls) && String(txt || '').length !== 1) return false;
+    return true;
+  }
+
+  function clearLogo(n) {
+    n.style.backgroundImage = ''; n.style.backgroundSize = ''; n.style.backgroundPosition = '';
+    n.style.backgroundRepeat = ''; n.removeAttribute('data-lp-logo');
+    var kids = n.querySelectorAll('svg');
+    for (var s = 0; s < kids.length; s++) kids[s].style.display = '';
+    n.style.color = ''; n.style.fontSize = '';
+  }
+
   function applyLogo() {
     var data = localStorage.getItem(LOGO_KEY);
     var nodes = document.querySelectorAll("div[class*='bg-primary'], div[class*='bg-gradient']");
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
+      var txt = (n.textContent || "").trim();
+      var eligible = logoEligible(n, txt);
       if (n.getAttribute("data-lp-logo") === "1") {
-        if (!data) {
-          n.style.backgroundImage = ""; n.removeAttribute("data-lp-logo");
-          var kids = n.querySelectorAll("svg");
-          for (var s = 0; s < kids.length; s++) kids[s].style.display = "";
-          n.style.color = ""; n.style.fontSize = "";
-        }
+        if (!data || !eligible) clearLogo(n);
         continue;
       }
-      if (!data) continue;
+      if (!data || !eligible) continue;
       var w = n.clientWidth || 0;
       if (w < 22 || w > 130) continue;
-      var txt = (n.textContent || "").trim();
       var svgs = n.querySelectorAll("svg");
       if (txt.length > 1) continue;
       if (!svgs.length && txt.length !== 1) continue;

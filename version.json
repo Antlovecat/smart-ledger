@@ -1,15 +1,15 @@
 {
-  "version": "1.2.25",
-  "notes": "手机端新增应用内检查更新与一键覆盖安装（局域网优先、GitHub 加速回退）；电脑端局域网服务支持 /update.apk 直供手机更新",
+  "version": "1.2.26",
+  "notes": "修复流水筛选选完 0 条、查看全部流水闪登录页、自定义图标污染头像与卡片小图标；账户管理与数据看板统一总资产口径（含投资市值）；手机端首页净资产不再空白",
   "android": {
-    "versionCode": 332,
-    "size": 56115993,
-    "sha256": "b0d6ac53d83c472f40e8571704a7e83690d54e5c98593e24c39022c6c52b88dd",
-    "notes": "手机端新增应用内检查更新与一键覆盖安装（局域网优先、GitHub 加速回退）；电脑端局域网服务支持 /update.apk 直供手机更新",
+    "versionCode": 333,
+    "size": 56117213,
+    "sha256": "5c729ca0772003fba782501ebce378ecdf41b51d14369a4c57ecbb6f579db941",
+    "notes": "修复流水筛选选完 0 条、查看全部流水闪登录页、自定义图标污染头像与卡片小图标；账户管理与数据看板统一总资产口径（含投资市值）；手机端首页净资产不再空白",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.25/SmartLedger-1.2.25.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.25/SmartLedger-1.2.25.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.25/SmartLedger-1.2.25.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.26/SmartLedger-1.2.26.apk"
     ]
   }
 }
