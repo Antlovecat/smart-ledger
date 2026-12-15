@@ -26,6 +26,9 @@
     '.lp-about-status.show{display:block;}',
     '.lp-about-status.ok{background:#f0fdf4;color:#15803d;}',
     '.lp-about-status.err{background:#fef2f2;color:#b91c1c;}',
+    '.lp-about-progress{display:none;height:6px;margin:10px 0 2px;border-radius:999px;background:#e8eef8;overflow:hidden;}',
+    '.lp-about-progress.show{display:block;}',
+    '.lp-about-progress i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#3b82f6,#2563eb);transition:width .25s;}',
     '@media(max-width:640px){.lp-about-row{align-items:flex-start;}.lp-about-check{height:28px;padding:0 10px;}}'
   ].join('\n');
 
@@ -65,23 +68,33 @@
     el.textContent = text || '';
   }
 
+  function canSelfUpdate() {
+    return !!(window.ledgerProAndroidUpdate && window.ledgerPro && window.ledgerPro.apkDownload);
+  }
+
   function buildCard() {
     var card = document.createElement('div');
     card.id = CARD_ID;
     card.className = 'lp-about-card rounded-xl border border-border bg-card p-6';
     card.dataset.accId = 'about-update';
     var hasUpdater = !!(window.ledgerPro && window.ledgerPro.updates && window.ledgerProUpdateUI);
+    var selfUpdate = canSelfUpdate();
+    var subText = hasUpdater
+      ? '桌面端会从 GitHub Releases 获取新版本。'
+      : (selfUpdate ? '可直接在应用内下载并覆盖安装，账本数据不受影响。' : 'Android 版通过下载新 APK 覆盖安装更新。');
     card.innerHTML = '<div class="lp-about-head"><div class="lp-about-title">' + icon() +
       '<span>关于与更新</span><span class="lp-about-version-badge">v' + escapeHtml(platformVersion() || '未知') + '</span></div></div>' +
       '<div class="lp-about-row"><div class="lp-about-row-main"><div class="lp-about-row-title">当前版本 v' + escapeHtml(platformVersion() || '未知') + '</div><div class="lp-about-row-sub">' +
-      (hasUpdater ? '桌面端会从 GitHub Releases 获取新版本。' : 'Android 版通过下载新 APK 覆盖安装更新。') +
-      '</div></div>' + (hasUpdater ? '<button type="button" class="lp-about-check">检查更新</button>' : '') + '</div>' +
+      subText + '</div></div>' + ((hasUpdater || selfUpdate) ? '<button type="button" class="lp-about-check">检查更新</button>' : '') + '</div>' +
       (hasUpdater ? '<div class="lp-about-row"><div class="lp-about-row-main"><div class="lp-about-row-title">自动检查更新</div>' +
         '<div class="lp-about-row-sub">启动时及每 30 分钟检查一次；关闭后仅保留手动检查。</div></div>' +
         '<label class="lp-about-switch"><input type="checkbox" class="lp-about-auto"><span class="lp-about-slider"></span></label></div>' : '') +
+      '<div class="lp-about-progress"><i></i></div>' +
       '<div class="lp-about-status"></div>';
     var btn = card.querySelector('.lp-about-check');
-    if (btn) {
+    if (btn && selfUpdate && !hasUpdater) {
+      btn.addEventListener('click', function () { runAndroidCheck(card, btn); });
+    } else if (btn) {
       btn.addEventListener('click', function () {
         btn.disabled = true;
         btn.textContent = '正在检查…';
@@ -111,6 +124,93 @@
       auto.addEventListener('change', function () { setAutoEnabled(auto.checked); });
     }
     return card;
+  }
+
+  function setProgress(card, percent) {
+    var bar = card.querySelector('.lp-about-progress');
+    if (!bar) return;
+    var p = Math.max(0, Math.min(100, Number(percent) || 0));
+    bar.classList.add('show');
+    var fill = bar.querySelector('i');
+    if (fill) fill.style.width = p + '%';
+    if (p >= 100) setTimeout(function () { bar.classList.remove('show'); }, 1200);
+  }
+
+  function runAndroidCheck(card, btn) {
+    var api = window.ledgerProAndroidUpdate;
+    btn.disabled = true;
+    btn.textContent = '正在检查…';
+    setStatus(card, '正在获取最新版本信息…', '');
+    api.check().then(function (info) {
+      btn.disabled = false;
+      btn.textContent = '检查更新';
+      if (!info.available) {
+        setStatus(card, '已是最新版本（v' + (info.current || '未知') + '）。', 'ok');
+        return;
+      }
+      var size = info.size ? '，约 ' + api.formatSize(info.size) : '';
+      setStatus(card, '发现新版本 v' + info.version + size + '，点「立即更新」开始下载。', 'ok');
+      btn.textContent = '立即更新';
+      btn.disabled = false;
+      btn.onclick = null;
+      btn.addEventListener('click', function once() {
+        btn.removeEventListener('click', once);
+        startAndroidUpdate(card, btn, info);
+      });
+    }).catch(function (e) {
+      btn.disabled = false;
+      btn.textContent = '检查更新';
+      setStatus(card, '检查失败：' + ((e && e.message) || '请检查网络后重试'), 'err');
+    });
+  }
+
+  function startAndroidUpdate(card, btn, info) {
+    var api = window.ledgerProAndroidUpdate;
+    btn.disabled = true;
+    btn.textContent = '下载中…';
+    api.permission().then(function (p) {
+      if (p && p.ok && p.allowed === false) {
+        api.openPermission();
+        setStatus(card, '请先在本页允许「安装未知应用」，返回后再次点「立即更新」。', 'err');
+        btn.disabled = false;
+        btn.textContent = '立即更新';
+        throw new Error('need-permission');
+      }
+    }).catch(function (e) {
+      if (e && e.message === 'need-permission') throw e;
+    }).then(function () {
+      return api.downloadAndInstall(info, function (pr) {
+        if (pr && pr.total > 0) {
+          setProgress(card, Math.round((pr.bytes / pr.total) * 100));
+          setStatus(card, '正在下载 ' + Math.round((pr.bytes / pr.total) * 100) + '%（' +
+            api.formatSize(pr.bytes) + ' / ' + api.formatSize(pr.total) + '）', '');
+        } else {
+          setStatus(card, '正在下载 ' + api.formatSize(pr.bytes) + '…', '');
+        }
+      }, function (url, index, total) {
+        if (index > 1) setStatus(card, '第 ' + index + '/' + total + ' 个下载源：' + url, '');
+      });
+    }).then(function (r) {
+      if (r && r.ok) {
+        setProgress(card, 100);
+        setStatus(card, '下载完成，已调起系统安装界面，按提示覆盖安装即可（数据保留）。', 'ok');
+        btn.textContent = '已下载';
+        return;
+      }
+      if (r && r.needPerm) {
+        api.openPermission();
+        setStatus(card, '请允许「安装未知应用」后再次点「立即更新」。', 'err');
+        btn.disabled = false;
+        btn.textContent = '立即更新';
+        return;
+      }
+      throw new Error((r && r.error) || '更新失败');
+    }).catch(function (e) {
+      if (e && e.message === 'need-permission') return;
+      setStatus(card, '更新失败：' + ((e && e.message) || '请稍后重试'), 'err');
+      btn.disabled = false;
+      btn.textContent = '重试更新';
+    });
   }
 
   function escapeHtml(s) {

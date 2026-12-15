@@ -1074,6 +1074,7 @@ if (gotSingleLock) app.whenReady().then(async () => {
     lanSync = createLanSync({
       webDir: WEB_DIR,
       storePath: path.join(app.getPath('userData'), 'lan-sync.json'),
+      updateDir: path.join(app.getPath('userData'), 'updates'),
       log: writeLog
     });
     await lanSync.listen(8899);

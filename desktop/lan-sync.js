@@ -31,7 +31,7 @@ function lanAddresses() {
   return out;
 }
 
-function createLanSync({ webDir, storePath, log }) {
+function createLanSync({ webDir, storePath, log, updateDir }) {
   let store = { data: '', updatedAt: 0, pending: [], token: '', phoneData: '', phoneAt: 0 };
   let server = null;
   let port = 0;
@@ -122,6 +122,65 @@ function createLanSync({ webDir, storePath, log }) {
     });
   }
 
+  // 手机端应用内更新：把本机缓存的 APK 直接通过局域网发出去（比公网快且不受网络环境影响）
+  function latestApk() {
+    if (!updateDir) return null;
+    try {
+      if (!fs.existsSync(updateDir)) return null;
+      const files = fs.readdirSync(updateDir)
+        .filter((n) => /\.apk$/i.test(n))
+        .map((n) => {
+          const full = path.join(updateDir, n);
+          let st = null;
+          try { st = fs.statSync(full); } catch (e) { return null; }
+          return st && st.isFile() ? { name: n, full, size: st.size, mtime: st.mtimeMs } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.mtime - a.mtime);
+      return files.length ? files[0] : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function serveUpdate(req, res, urlPath) {
+    const apk = latestApk();
+    if (!apk) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: '电脑上还没有更新包' }));
+      return;
+    }
+    if (urlPath === '/update.json') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.end(JSON.stringify({ ok: true, file: apk.name, size: apk.size, mtime: apk.mtime }));
+      return;
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Length': apk.size,
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Length': apk.size,
+      'Content-Disposition': 'attachment; filename="SmartLedger-latest.apk"',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store'
+    });
+    const stream = fs.createReadStream(apk.full);
+    stream.on('error', () => { try { res.destroy(); } catch (e) { /* 忽略 */ } });
+    stream.pipe(res);
+    log('INFO', `手机端下载更新包 ${apk.name}（${Math.round(apk.size / 1024 / 1024)} MB）`);
+  }
+
   function handler(req, res) {
     let urlPath = '/';
     let query = {};
@@ -142,6 +201,11 @@ function createLanSync({ webDir, storePath, log }) {
         'Access-Control-Allow-Methods': 'GET,POST,OPTIONS'
       });
       res.end();
+      return;
+    }
+
+    if (urlPath === '/update.apk' || urlPath === '/update.json') {
+      serveUpdate(req, res, urlPath);
       return;
     }
 

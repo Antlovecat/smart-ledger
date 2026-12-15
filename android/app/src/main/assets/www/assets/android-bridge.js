@@ -253,7 +253,12 @@
     httpRequest: function (opts) {
       opts = opts || {};
       return call('httpRequest', [opts.method || 'GET', opts.url || '', JSON.stringify(opts.headers || {}), opts.body == null ? '' : String(opts.body)]);
-    }
+    },
+    apkDownload: function (url, fileName) { return call('apkDownload', [url, fileName || 'SmartLedger-latest.apk']); },
+    apkProgress: function () { return call('apkProgress', []); },
+    apkInstall: function (path) { return call('apkInstall', [path || '']); },
+    apkPerm: function () { return call('apkPerm', []); },
+    apkPermOpen: function () { return call('apkPermOpen', []); }
   };
 
   // 跨域 HTTP（坚果云 WebDAV）：走原生 HTTP 栈，绕开 WebView 的跨域限制

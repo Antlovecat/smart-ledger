@@ -185,6 +185,22 @@ public class AppBridge {
                 return Remote.lanUpload(args.optString(0, ""), args.optString(1, ""), args.optString(2, ""));
             case "ping":
                 return ok();
+            case "apkDownload":
+                return apkDownload(args.optString(0, ""), args.optString(1, "SmartLedger-latest.apk"));
+            case "apkProgress":
+                return apkProgress();
+            case "apkInstall":
+                return apkInstall(args.optString(0, ""));
+            case "apkPerm": {
+                JSONObject o = new JSONObject();
+                o.put("ok", true);
+                o.put("allowed", canInstallPackages());
+                return o;
+            }
+            case "apkPermOpen": {
+                openUnknownSourcesSetting();
+                return ok();
+            }
             default:
                 return fail("未知方法：" + method);
         }
@@ -219,6 +235,146 @@ public class AppBridge {
     private JSONObject ok() {        JSONObject o = new JSONObject();
         try { o.put("ok", true); } catch (Exception ignored) { }
         return o;
+    }
+
+    // ---------------- 应用内更新 ----------------
+
+    private static volatile String dlState = "idle";
+    private static volatile long dlRead = 0;
+    private static volatile long dlTotal = 0;
+    private static volatile String dlErr = "";
+    private static volatile String dlPath = "";
+    private static volatile Thread dlThread = null;
+
+    private boolean canInstallPackages() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                return activity.getPackageManager().canRequestPackageInstalls();
+            }
+            return true;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void openUnknownSourcesSetting() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.content.Intent i = new android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:" + activity.getPackageName()));
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(i);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "打开安装未知应用设置失败", t);
+        }
+    }
+
+    private JSONObject apkProgress() throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ok", true);
+        o.put("state", dlState);
+        o.put("bytes", dlRead);
+        o.put("total", dlTotal);
+        if (dlErr != null && !dlErr.isEmpty()) o.put("error", dlErr);
+        if (dlPath != null && !dlPath.isEmpty()) o.put("path", dlPath);
+        return o;
+    }
+
+    private JSONObject apkDownload(final String url, final String fileName) throws Exception {
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            return fail("下载地址无效");
+        }
+        if ("downloading".equals(dlState) && dlThread != null && dlThread.isAlive()) {
+            return fail("已有下载任务在进行，请稍候");
+        }
+        final String safe = (fileName == null || fileName.isEmpty() ? "SmartLedger-latest.apk" : fileName)
+                .replaceAll("[^A-Za-z0-9._-]", "_");
+        dlState = "downloading";
+        dlRead = 0;
+        dlTotal = 0;
+        dlErr = "";
+        dlPath = "";
+        dlThread = new Thread(() -> runDownload(url, safe), "apk-download");
+        dlThread.setDaemon(true);
+        dlThread.start();
+        JSONObject o = new JSONObject();
+        o.put("ok", true);
+        o.put("started", true);
+        return o;
+    }
+
+    private void runDownload(String url, String safeName) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            java.io.File dir = new java.io.File(activity.getCacheDir(), "updates");
+            if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("无法创建下载目录");
+            java.io.File out = new java.io.File(dir, safeName);
+            String current = url;
+            for (int hop = 0; hop < 6; hop++) {
+                java.net.URL u = new java.net.URL(current);
+                conn = (java.net.HttpURLConnection) u.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(40000);
+                conn.setRequestProperty("User-Agent", "SmartLedger-Android");
+                int code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (loc == null) throw new java.io.IOException("服务器跳转缺少地址");
+                    current = new java.net.URL(u, loc).toString();
+                    continue;
+                }
+                if (code != 200) throw new java.io.IOException("下载失败（HTTP " + code + "）");
+                dlTotal = conn.getContentLength();
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        dlRead += n;
+                    }
+                }
+                dlState = "done";
+                dlPath = out.getAbsolutePath();
+                return;
+            }
+            throw new java.io.IOException("跳转次数过多，请换一个下载源");
+        } catch (Throwable t) {
+            dlState = "error";
+            dlErr = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            Log.e(TAG, "下载更新包失败", t);
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private JSONObject apkInstall(String path) throws Exception {
+        java.io.File file = (path == null || path.isEmpty())
+                ? new java.io.File(new java.io.File(activity.getCacheDir(), "updates"), "SmartLedger-latest.apk")
+                : new java.io.File(path);
+        if (!file.isFile()) return fail("安装包不存在，请重新下载");
+        if (!canInstallPackages()) {
+            openUnknownSourcesSetting();
+            return fail("请先允许「安装未知应用」，返回后再次点安装");
+        }
+        android.net.Uri uri = new android.net.Uri.Builder()
+                .scheme("content")
+                .authority(ApkProvider.AUTHORITY)
+                .appendPath(file.getName())
+                .build();
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity.startActivity(i);
+        return ok();
     }
 
     private JSONObject fail(String msg) {
