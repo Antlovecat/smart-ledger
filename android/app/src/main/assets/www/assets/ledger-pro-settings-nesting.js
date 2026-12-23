@@ -267,34 +267,55 @@
     };
   }
 
-  /* ---------- 水印改写（穿透 shadow DOM） ---------- */
+  /* ---------- 水印改写（穿透 shadow DOM + 自有浮层兜底） ---------- */
   var DEFAULT_WM = "Ant爱上猫";
+  function ensureWmEl() {
+    var el = document.getElementById("lp-wm-overlay");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "lp-wm-overlay";
+      el.style.cssText = "position:fixed;right:14px;bottom:12px;z-index:2147480000;pointer-events:none;opacity:.32;font-size:12px;letter-spacing:1px;user-select:none;line-height:1.4;white-space:nowrap;";
+      document.body.appendChild(el);
+    }
+    return el;
+  }
   function applyWatermark() {
     var v = localStorage.getItem(WM_KEY);
+    // 兼容旧实现：若页面仍带 miaoda-watermark，继续改写其 shadow DOM
     var host = document.querySelector("miaoda-watermark");
-    if (!host || !host.shadowRoot) return;
-    var sr = host.shadowRoot;
-    var spans = sr.querySelectorAll("span");
-    for (var i = 0; i < spans.length; i++) {
-      var sp = spans[i];
-      var txt = (sp.textContent || "").trim();
-      if (txt === DEFAULT_WM || txt === "" || sp.getAttribute("data-lp-wm") === "1") {
-        if (v === null) {
-          if (sp.getAttribute("data-lp-wm") === "1") { sp.textContent = DEFAULT_WM; sp.removeAttribute("data-lp-wm"); }
-          sp.style.display = "";
-          continue;
-        }
-        sp.setAttribute("data-lp-wm", "1");
-        var box = sp.parentElement;
-        if (v === "") {
-          sp.style.display = "none";
-          if (box) { box.setAttribute("data-lp-wm-box", "1"); box.style.display = "none"; }
-        } else {
-          sp.style.display = ""; sp.textContent = v;
-          if (box && box.getAttribute("data-lp-wm-box") === "1") { box.style.display = ""; box.removeAttribute("data-lp-wm-box"); }
+    if (host && host.shadowRoot) {
+      var sr = host.shadowRoot;
+      var spans = sr.querySelectorAll("span");
+      for (var i = 0; i < spans.length; i++) {
+        var sp = spans[i];
+        var txt = (sp.textContent || "").trim();
+        if (txt === DEFAULT_WM || txt === "" || sp.getAttribute("data-lp-wm") === "1") {
+          if (v === null) {
+            if (sp.getAttribute("data-lp-wm") === "1") { sp.textContent = DEFAULT_WM; sp.removeAttribute("data-lp-wm"); }
+            sp.style.display = "";
+            continue;
+          }
+          sp.setAttribute("data-lp-wm", "1");
+          var box = sp.parentElement;
+          if (v === "") {
+            sp.style.display = "none";
+            if (box) { box.setAttribute("data-lp-wm-box", "1"); box.style.display = "none"; }
+          } else {
+            sp.style.display = ""; sp.textContent = v;
+            if (box && box.getAttribute("data-lp-wm-box") === "1") { box.style.display = ""; box.removeAttribute("data-lp-wm-box"); }
+          }
         }
       }
     }
+    // 自有浮层：原应用的水印节点在当前构建里已不存在，这里自己渲染右下角水印
+    if (!document.body) return;
+    var el = ensureWmEl();
+    var text = v === null ? DEFAULT_WM : v;
+    if (!text || !String(text).trim()) { el.style.display = "none"; return; }
+    el.style.display = "";
+    el.textContent = String(text).trim();
+    var dark = document.documentElement.classList.contains("lp-dark");
+    el.style.color = dark ? "#e7eaf0" : "#334155";
   }
 
   /* ---------- 自定义图标 ---------- */

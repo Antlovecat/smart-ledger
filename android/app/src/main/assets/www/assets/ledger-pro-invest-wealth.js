@@ -76,47 +76,53 @@
     ".lp-dep-title{font-size:0!important;}",
     ".lp-dep-title > *{font-size:12px!important;}",
     ".lp-dep-title > .lp-dep-title-new{font-size:16px!important;font-weight:600;color:inherit;}",
-    ".lp-fm-panel{margin:8px 20px 16px;border-top:1px solid #eef2f8;padding-top:10px;}",
-    ".lp-fm-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;}",
-    ".lp-fm-head b{font-size:12px;color:#1f2937;}",
-    ".lp-fm-head span{font-size:10px;color:#94a3b8;}",
-    ".lp-fm-row{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11.5px;color:#64748b;padding:5px 0;border-bottom:1px dashed #f1f5f9;}",
-    ".lp-fm-row:last-child{border-bottom:0;}",
-    ".lp-fm-row .nm{color:#0f172a;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%;}",
-    ".lp-fm-row b{color:#0f172a;font-variant-numeric:tabular-nums;}",
-    ".lp-fm-row .warn{color:#b45309;}",
-    ".lp-fm-row .miss{color:#94a3b8;}",
-    ".lp-fm-badge{font-size:10px;padding:1px 6px;border-radius:5px;background:#fff7ed;color:#b45309;border:1px solid #fed7aa;}",
+    ".lp-fm-buyrow{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;font-size:11px;}",
+    ".lp-fm-buyrow .it{min-width:0;}",
+    ".lp-fm-buyrow .k{font-size:10px;color:var(--muted-foreground);opacity:.8;}",
+    ".lp-fm-buyrow .v{font-weight:600;color:var(--foreground);font-variant-numeric:tabular-nums;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".lp-fm-buyrow .miss{grid-column:1/-1;color:var(--muted-foreground);font-size:11px;}",
+    ".lp-fm-tag{font-size:10px;padding:0 5px;border-radius:5px;background:var(--secondary);color:var(--secondary-foreground);}",
+    ".lp-fm-note{font-size:10px;color:var(--muted-foreground);margin:8px 20px 0;line-height:1.55;}",
     ".lp-fm-fields{margin-top:14px;border:1px dashed #d7e3f4;background:#f8fbff;border-radius:10px;padding:10px 12px;}",
     ".lp-fm-fields .t{font-size:12px;font-weight:700;color:#0f766e;margin-bottom:6px;}",
     ".lp-fm-fields label{display:block;font-size:12px;color:#64748b;margin:0 0 4px!important;}",
     ".lp-fm-fields input{width:100%;height:34px;border:1px solid #dbe3ef;border-radius:8px;padding:0 8px;font-size:13px;box-sizing:border-box;background:#fff;}",
     ".lp-fm-fields .row{display:flex;gap:8px;}.lp-fm-fields .row>div{flex:1;min-width:0;}",
     ".lp-fm-fields .h{font-size:10.5px;color:#94a3b8;margin-top:6px;line-height:1.5;}",
-    ".lp-wp-wrap{margin:8px 20px 16px;border-top:1px solid #eef2f8;padding-top:10px;}",
+    ".lp-wp-wrap{margin:8px 20px 16px;border-top:1px solid var(--border);padding-top:10px;}",
     ".lp-wp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;}",
-    ".lp-wp-head b{font-size:12px;color:#1f2937;}",
-    ".lp-wp-head span{font-size:10.5px;color:#94a3b8;}",
-    ".lp-wp-add{height:24px;padding:0 9px;border-radius:7px;border:1px solid #c7ece4;background:#f0fdfa;color:#0f766e;font-size:11px;cursor:pointer;}",
-    ".lp-wp-add:hover{background:#ccfbf1;}",
+    ".lp-wp-head b{font-size:12px;color:var(--foreground);}",
+    ".lp-wp-head span{font-size:10.5px;color:var(--muted-foreground);}",
+    ".lp-wp-add{height:24px;padding:0 9px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--secondary-foreground);font-size:11px;cursor:pointer;}",
+    ".lp-wp-add:hover{filter:brightness(1.08);}",
     ".lp-wp-row{border:1px solid #eef2f8;border-radius:9px;padding:8px 10px;margin-top:7px;background:#fbfdff;}",
     ".lp-wp-row.due{border-color:#fed7aa;background:#fffcf5;}",
     ".lp-wp-row.done{opacity:.72;background:#fafafa;}",
     ".lp-wp-l1{display:flex;align-items:center;justify-content:space-between;gap:8px;}",
     ".lp-wp-name{font-size:12.5px;font-weight:700;color:#0f172a;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".lp-wp-code{font-weight:400;color:#64748b;}",
     ".lp-wp-tag{font-size:10px;padding:1px 6px;border-radius:5px;background:#f1f5f9;color:#64748b;flex:none;}",
-    ".lp-wp-tag.warn{background:#fff7ed;color:#b45309;border:1px solid #fed7aa;}",
-    ".lp-wp-tag.ok{background:#ecfdf5;color:#047857;}",
+    ".lp-wp-tag.warn{background:rgba(180,83,9,.16);color:#d97706;border:1px solid rgba(180,83,9,.35);}",
+    ".lp-wp-tag.ok{background:rgba(4,120,87,.16);color:#10b981;}",
     ".lp-wp-l2{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:5px;font-size:11px;color:#64748b;}",
     ".lp-wp-l2 b{color:#0f172a;font-variant-numeric:tabular-nums;}",
     ".lp-wp-l2 .up{color:#dc2626;}",
     ".lp-wp-acts{display:flex;gap:6px;margin-top:6px;}",
     ".lp-wp-btn{height:24px;padding:0 9px;border-radius:6px;border:1px solid #dbe3ef;background:#fff;color:#475569;font-size:11px;cursor:pointer;}",
-    ".lp-wp-btn:hover{border-color:#93c5fd;color:#2563eb;}",
+    ".lp-wp-btn:hover{border-color:#0f766e;color:#0f766e;}",
     ".lp-wp-btn.main{border-color:#0f766e;background:#0f766e;color:#fff;}",
-    ".lp-wp-btn.danger{color:#c53030;border-color:#f0c2c2;}",
-    ".lp-wp-empty{font-size:11.5px;color:#94a3b8;padding:8px 0 2px;}",
-    ".lp-wp-note{font-size:10px;color:#94a3b8;margin-top:7px;line-height:1.55;}",
+    ".lp-wp-btn.danger{color:#ef4444;border-color:rgba(239,68,68,.35);}",
+    "html.lp-dark .lp-wp-row{border-color:var(--border);background:var(--muted);}",
+    "html.lp-dark .lp-wp-row.done{background:var(--muted);}",
+    "html.lp-dark .lp-wp-name{color:var(--foreground);}",
+    "html.lp-dark .lp-wp-code{color:var(--muted-foreground);}",
+    "html.lp-dark .lp-wp-tag{background:var(--secondary);color:var(--secondary-foreground);}",
+    "html.lp-dark .lp-wp-l2{color:var(--muted-foreground);}",
+    "html.lp-dark .lp-wp-l2 b{color:var(--foreground);}",
+    "html.lp-dark .lp-wp-btn{border-color:var(--border);background:var(--card);color:var(--muted-foreground);}",
+    "html.lp-dark .lp-wp-btn.main{border-color:var(--primary);background:var(--primary);color:var(--primary-foreground);}",
+    ".lp-wp-empty{font-size:11.5px;color:var(--muted-foreground);padding:8px 0 2px;}",
+    ".lp-wp-note{font-size:10px;color:var(--muted-foreground);margin-top:7px;line-height:1.55;}",
     ".lp-wp-mask{position:fixed;inset:0;background:rgba(12,20,18,.38);z-index:2147483200;display:flex;align-items:center;justify-content:center;padding:18px;}",
     ".lp-wp-modal{width:min(460px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.22);padding:18px 20px 14px;}",
     ".lp-wp-modal h3{font-size:16px;font-weight:700;color:#0f172a;margin:0 0 4px;}",
@@ -129,7 +135,7 @@
     ".lp-wp-modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}",
     ".lp-wp-modal .acts button{height:34px;padding:0 16px;border-radius:8px;border:1px solid #dbe4f0;background:#fff;color:#41505f;font-size:13px;cursor:pointer;}",
     ".lp-wp-modal .acts .ok{background:#0f766e;border-color:#0f766e;color:#fff;}",
-    "@media (max-width:640px){.lp-wp-l2{gap:2px 9px}.lp-fm-row .nm{max-width:100%}.lp-wp-modal{padding:16px}}"
+    "@media (max-width:640px){.lp-wp-l2{gap:2px 9px}.lp-fm-buyrow{grid-template-columns:repeat(2,minmax(0,1fr))}.lp-wp-modal{padding:16px}}"
   ].join("\n");
 
   function injectCss() {
@@ -278,10 +284,32 @@
     }
   }
 
-  function fmtBuy(p) {
-    if (!p || !p.buyDate) return "未记录";
-    var hold = dayDiff(p.buyDate, todayStr());
-    return p.buyDate + (hold != null ? "（持有 " + hold + " 天）" : "");
+  function fundCodeOf(card) {
+    var m = /\d{6}/.exec(card.textContent || "");
+    return m ? m[0] : "";
+  }
+
+  function openDateOf(m) {
+    if (!m.openDate) return "";
+    var left = dayDiff(todayStr(), m.openDate);
+    var badge = "";
+    if (left != null && left >= 0 && left <= REMIND_DAYS) {
+      badge = '<span class="lp-fm-tag">' + (left === 0 ? "今天开放" : left + " 天后") + "</span>";
+    }
+    return esc(m.openDate) + (badge ? " " + badge : "");
+  }
+
+  function buyRowHtml(m) {
+    var hold = m.buyDate ? (dayDiff(m.buyDate, todayStr()) || 0) : null;
+    var field = function (k, v) {
+      return '<div class="it"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
+    };
+    return '<div class="lp-fm-buyrow">' +
+      field("买入时间", m.buyDate ? esc(m.buyDate) : "—") +
+      field("买入价", m.buyPrice != null ? fmt(m.buyPrice, 4) : "—") +
+      field("持有时间", hold != null ? hold + " 天" : "—") +
+      field("到期日", openDateOf(m) || "—") +
+      "</div>";
   }
 
   function renderFundPanel() {
@@ -289,43 +317,44 @@
     if (!card) return;
     var d = readApp();
     var funds = (d.investments || []).filter(function (it) { return it && it.type === "fund"; });
-    if (!funds.length) {
-      var old0 = card.querySelector(".lp-fm-panel");
-      if (old0) old0.remove();
-      return;
-    }
-    var panel = card.querySelector(".lp-fm-panel");
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.className = "lp-fm-panel";
-      placeBefore(card, panel);
-    }
+    var inner = cardInner(card);
+
+    // 旧版：独立列在基金栏底部的「买入信息」面板，移除
+    var oldPanel = inner.querySelector(".lp-fm-panel");
+    if (oldPanel) oldPanel.remove();
+    var oldNote = inner.querySelector(".lp-fm-note");
+    if (oldNote) oldNote.remove();
+
+    if (!funds.length) return;
+
     var meta = readFundMeta();
-    var html = '<div class="lp-fm-head"><b>买入信息</b><span>买入日期 / 买入价 / 开放日</span></div>';
-    funds.forEach(function (f) {
-      var m = meta[String(f.code)] || null;
-      var nm = esc(f.name || f.code || "基金");
-      if (!m || !m.buyDate) {
-        html += '<div class="lp-fm-row"><span class="nm">' + nm + '</span><span class="miss">未记录买入信息 · 点「编辑」补充</span></div>';
-        return;
-      }
-      var openTxt = "";
-      if (m.openDate) {
-        var left = dayDiff(todayStr(), m.openDate);
-        if (left == null) openTxt = "开放 " + esc(m.openDate);
-        else if (left < 0) openTxt = '开放 ' + esc(m.openDate) + ' <span class="miss">（已开放）</span>';
-        else if (left <= REMIND_DAYS) openTxt = '开放 ' + esc(m.openDate) + ' <span class="lp-fm-badge">' + (left === 0 ? "今天开放" : left + " 天后开放") + '</span>';
-        else openTxt = "开放 " + esc(m.openDate) + "（" + left + " 天后）";
-      }
-      html += '<div class="lp-fm-row"><span class="nm">' + nm + '</span>' +
-        '<span>买入 <b>' + esc(m.buyDate) + '</b></span>' +
-        (m.buyPrice != null ? '<span>买入价 <b>' + fmt(m.buyPrice, 4) + '</b></span>' : '') +
-        '<span>持有 <b>' + (dayDiff(m.buyDate, todayStr()) || 0) + '</b> 天</span>' +
-        (openTxt ? '<span>' + openTxt + '</span>' : '') +
-        '</div>';
+    var byCode = {};
+    funds.forEach(function (f) { byCode[String(f.code || "").trim()] = f; });
+
+    var prodCards = $$(".rounded-lg", inner).filter(function (c) { return c.querySelector(".grid-cols-3"); });
+    prodCards.forEach(function (pc) {
+      var code = fundCodeOf(pc);
+      var m = meta[code] || null;
+      var html = (!m || !m.buyDate)
+        ? '<div class="lp-fm-buyrow"><span class="miss">未记录买入信息 · 点「编辑」补充买入时间 / 买入价 / 到期日</span></div>'
+        : buyRowHtml(m);
+      var sig = code + "|" + html;
+      var oldRow = pc.querySelector(".lp-fm-buyrow");
+      if (pc.dataset.lpFmSig === sig && oldRow) return; // 内容未变，跳过重建，避免暗色下文字反复刷新
+      if (oldRow) oldRow.remove();
+      var grid = pc.querySelector(".grid-cols-3");
+      var row = document.createElement("div");
+      row.innerHTML = html;
+      var node = row.firstChild;
+      if (grid && grid.nextSibling) pc.insertBefore(node, grid.nextSibling);
+      else pc.appendChild(node);
+      pc.dataset.lpFmSig = sig;
     });
-    html += '<div class="lp-wp-note">买入信息只记在本机；开放日用于定期开放/滚动/封闭式基金到期赎回提醒。</div>';
-    panel.innerHTML = html;
+
+    var note = document.createElement("div");
+    note.className = "lp-fm-note";
+    note.textContent = "买入信息只记在本机；到期日用于定期开放/滚动/封闭式基金到期赎回提醒。";
+    inner.appendChild(note);
   }
 
   /* ---------------- 银行理财 ---------------- */
@@ -339,7 +368,34 @@
     }
     return { items: [] };
   }
-  function saveWp(s) { writeJson(K_WP, s); mirrorExt(); }
+  function saveWp(s) {
+    writeJson(K_WP, s);
+    commitWpToApp(s);
+    mirrorExt();
+  }
+
+  // 理财清单即时写入主库 appSettings.lpExt.wealth，纳入主程序的撤销历史与本地快照；
+  // K_WP 仅作本机缓存，导入/撤销/云端同步后再以主库为准回灌。
+  function commitWpToApp(s) {
+    try {
+      var d = readApp();
+      d.appSettings = d.appSettings || {};
+      var ext = d.appSettings.lpExt || {};
+      ext.wealth = s;
+      ext.at = new Date().toISOString();
+      d.appSettings.lpExt = ext;
+      if (window.__lpApplyData) window.__lpApplyData(d);
+    } catch (e) { /* 忽略：主库写入失败不影响本机缓存 */ }
+  }
+
+  // 主库（撤销还原/同步）里的理财清单与本机缓存不一致时，以主库为准回灌本机
+  function syncWpFromApp() {
+    var ext = readExt();
+    if (ext.wealth && Array.isArray(ext.wealth.items)) {
+      var local = readJson(K_WP, null);
+      if (JSON.stringify(local) !== JSON.stringify(ext.wealth)) writeJson(K_WP, ext.wealth);
+    }
+  }
 
   function estProfit(p) {
     var days = dayDiff(p.buyDate, p.maturityDate);
@@ -376,7 +432,7 @@
     var profit = settled ? num(p.profit) : estProfit(p);
     var val = marketValue(p);
     return '<div class="lp-wp-row' + (settled ? " done" : (left != null && left <= REMIND_DAYS ? " due" : "")) + '" data-wp="' + esc(p.id) + '">' +
-      '<div class="lp-wp-l1"><span class="lp-wp-name">' + esc(p.name || "未命名理财") + (p.code ? ' <span style="font-weight:400;color:#94a3b8">' + esc(p.code) + '</span>' : "") + '</span>' + tag + '</div>' +
+      '<div class="lp-wp-l1"><span class="lp-wp-name">' + esc(p.name || "未命名理财") + (p.code ? ' <span class="lp-wp-code">' + esc(p.code) + '</span>' : "") + '</span>' + tag + '</div>' +
       '<div class="lp-wp-l2">' +
         '<span>本金 <b>¥' + fmt(p.amount) + '</b></span>' +
         (num(p.benchmark) > 0 ? '<span>基准 <b>' + fmt(p.benchmark, 2) + '%</b></span>' : '') +
@@ -638,6 +694,7 @@
 
   function mount() {
     injectCss();
+    syncWpFromApp();
     var dlg = currentDialog();
     if (dlg) injectFundFields(dlg);
     if (location.pathname !== "/investments") return;
@@ -647,6 +704,14 @@
   }
 
   function boot() {
+    // 撤销还原主库后，按快照里的理财清单回灌本机缓存并重绘；旧快照没有 lpExt 时保留本机，避免升级误清
+    window.__lpRestoreHooks = window.__lpRestoreHooks || [];
+    window.__lpRestoreHooks.push(function (snap) {
+      var ext = snap && snap.appSettings && snap.appSettings.lpExt;
+      if (ext && ext.wealth && Array.isArray(ext.wealth.items)) writeJson(K_WP, ext.wealth);
+      else if (ext && Object.prototype.hasOwnProperty.call(ext, 'wealth')) writeJson(K_WP, { items: [] });
+      if (location.pathname === "/investments") renderWealth();
+    });
     var busy = false;
     function tick() {
       if (busy) return;

@@ -66,10 +66,56 @@
   function sysDark() {
     try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
   }
+
+  /* ---------- 跟随时间：按日出/日落自动切深浅（默认坐标：潍坊，可被本地存储覆盖） ---------- */
+  var HOME_LAT = 36.70, HOME_LON = 119.10;
+  function storedLoc() {
+    try {
+      var m = localStorage.getItem('ledgerpro:theme-loc');
+      if (m) { var o = JSON.parse(m); if (o.lat && o.lon) return o; }
+    } catch (e) { }
+    return { lat: HOME_LAT, lon: HOME_LON };
+  }
+
+  function dayOfYear(d) {
+    var start = new Date(d.getFullYear(), 0, 1);
+    return Math.floor((d - start) / 86400000) + 1;
+  }
+
+  // NOAA 日出日落，返回本地时间分钟；极昼极夜/公式越界返回 null
+  function solarTimes(d, lat, lon) {
+    var N = dayOfYear(d);
+    var gamma = 2 * Math.PI / 365 * (N - 1 + (d.getHours() - 12) / 24);
+    var eqtime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+      - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+    var decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+      - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+      - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+    var cosH = Math.cos(90.833 * Math.PI / 180) / (Math.cos(lat * Math.PI / 180) * Math.cos(decl))
+      - Math.tan(lat * Math.PI / 180) * Math.tan(decl);
+    if (cosH > 1 || cosH < -1) return null;
+    var ha = Math.acos(cosH);
+    var tz = -d.getTimezoneOffset();
+    var rise = 720 - 4 * lon - eqtime - 4 * ha * 180 / Math.PI + tz;
+    var set = 720 - 4 * lon - eqtime + 4 * ha * 180 / Math.PI + tz;
+    return { rise: rise, set: set };
+  }
+
+  function nowMinutes(d) { return d.getHours() * 60 + d.getMinutes(); }
+
+  function timeDark() {
+    var now = new Date();
+    var loc = storedLoc();
+    var st = solarTimes(now, loc.lat, loc.lon);
+    if (!st) { st = { rise: 360, set: 1080 }; } // 兜底 06:00 / 18:00
+    var t = nowMinutes(now);
+    return t < st.rise || t > st.set;
+  }
+
   function isDark(s) {
     if (s.preset === 'dark') return true;
     if (s.mode === 'dark') return true;
-    if (s.mode === 'auto') return sysDark();
+    if (s.mode === 'auto') return timeDark();
     return false;
   }
 
@@ -83,6 +129,17 @@
     var c = hex2rgb(h);
     return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (Math.round(a * 100) / 100) + ')';
   }
+  function lum(h) {
+    var c = hex2rgb(h);
+    return c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+  }
+  // 文字色与底色太接近时强制反色，避免选了和底色一样的字色导致看不见字
+  function contrastFg(fg, surface) {
+    if (!fg || !surface) return fg;
+    var fl = lum(fg), sl = lum(surface);
+    if (Math.abs(fl - sl) < 30) return sl > 150 ? '#1b2430' : '#e7eaf0';
+    return fg;
+  }
 
   function palette(s) {
     var base;
@@ -94,11 +151,9 @@
         muted: c.bg, mutedFg: c.fg, secondary: c.bg, secondaryFg: c.primary,
         primary: c.primary, primaryFg: '#ffffff', sidebar: c.bg
       };
-      // 暗色覆盖时，背景/卡片仍然尊重用户选的颜色，只把文字自动提亮，避免看不清
-      if (dark) {
-        var lum = (hex2rgb(c.bg)[0] * 0.299 + hex2rgb(c.bg)[1] * 0.587 + hex2rgb(c.bg)[2] * 0.114);
-        if (lum > 150) base.fg = c.fg;
-      }
+      // 文字与卡片/背景太接近时自动反色，保证可读
+      base.fg = contrastFg(base.fg, base.card);
+      base.mutedFg = contrastFg(base.mutedFg, base.card);
     } else if (dark) {
       base = Object.assign({}, PRESETS.dark);
       // 天蓝 / 鎏金 / 淡粉 在暗色下保留一点各自的色相
@@ -129,6 +184,9 @@
       'color-scheme:' + (r.dark ? 'dark' : 'light') + ';}',
       'html.lp-skin,html.lp-skin body{background-color:' + bodyBg + ';}'
     ];
+    // React 内置的六格浅色皮肤（背景皮肤区块里唯一“子节点为 button”的 gap-3 三格网格；
+    // 投资弹窗表单、账户卡片虽也有 gap-3，但子节点是 div，不能误伤），启动即按结构隐藏，避免切换到设置页时先闪现六格再被 JS 删掉
+    css.push('html.lp-skin div:has(> .grid.grid-cols-3.gap-3 > button){display:none !important;}');
     if (s.preset === 'custom' && s.custom.gradOn) {
       css.push('html.lp-skin body{background-image:linear-gradient(' + Number(s.custom.angle || 135) + 'deg,' +
         s.custom.grad1 + ',' + s.custom.grad2 + ')!important;background-attachment:fixed!important;background-repeat:no-repeat!important;}');
@@ -136,6 +194,7 @@
     }
     if (r.dark) {
       css.push([
+        'html.lp-dark *,html.lp-dark *::before,html.lp-dark *::after{transition-property:color,background-color,border-color,box-shadow,fill,stroke!important;transition-duration:0s!important;}',
         'html.lp-dark .bg-card,html.lp-dark [class*="bg-card"]{background-color:var(--card)!important;border-color:var(--border)!important;}',
         'html.lp-dark .bg-white,html.lp-dark [class*="bg-white"]{background-color:var(--card)!important;}',
         'html.lp-dark .lp-set-card,html.lp-dark .lp-acc-card,html.lp-dark .lp-acc-head{background-color:var(--card)!important;border-color:var(--border)!important;color:var(--foreground)!important;}',
@@ -170,6 +229,8 @@
    应用里不少卡片/弹层是硬编码白底（含内联样式），单靠 CSS 变量盖不住，
    这里按“近白背景 / 近黑文字”统一刷成暗色，切回浅色时再把我们加的内联样式撤掉 */
   var sweepTimer = null;
+  var mo = null;
+  var moTimer = null;
 
   function rgbOf(s) {
     var m = /rgba?\(([^)]+)\)/.exec(s || '');
@@ -207,10 +268,20 @@
     if (sweepTimer) return;
     sweep();
     sweepTimer = setInterval(sweep, 700);
+    // 路由切换后新挂载的卡片要立刻刷成暗色，不等 700ms 轮询，避免灰/白卡一闪而过
+    if (!mo && document.body) {
+      mo = new MutationObserver(function () {
+        if (moTimer) return;
+        moTimer = setTimeout(function () { moTimer = null; sweep(); }, 120);
+      });
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    }
   }
 
   function stopSweep() {
     if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+    if (mo) { mo.disconnect(); mo = null; }
+    if (moTimer) { clearTimeout(moTimer); moTimer = null; }
     var nodes = document.body ? document.body.querySelectorAll('[data-lp-bg="1"],[data-lp-fg="1"]') : [];
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
@@ -263,8 +334,30 @@
 
   var ORDER = ['blue', 'gold', 'pink', 'dark', 'custom'];
 
+  function hideBuiltins() {
+    if (!document.body) return;
+    var heads = document.querySelectorAll('div.text-sm.font-medium');
+    for (var i = 0; i < heads.length; i++) {
+      var d = heads[i];
+      if ((d.textContent || '').trim() === '内置皮肤') {
+        var wrap = d.parentElement;
+        if (wrap) { wrap.style.display = 'none'; wrap.classList.add('lp-builtin-hidden'); }
+      }
+    }
+    // 兜底：按六格网格结构定位（与启动 CSS 规则一致，仅 gap-3 且直接子节点是按钮的内置皮肤网格；
+    // 避开基金卡片 gap-2、投资弹窗表单的 gap-3 表单）
+    var grids = document.querySelectorAll('.grid.grid-cols-3.gap-3');
+    for (var j = 0; j < grids.length; j++) {
+      var g = grids[j];
+      if (!g.querySelector(':scope > button')) continue;
+      var w = g.parentElement;
+      if (w) { w.style.display = 'none'; w.classList.add('lp-builtin-hidden'); }
+    }
+  }
+
   function build() {
     if (location.pathname.indexOf('/settings') !== 0) return;
+    hideBuiltins();
     var body = bodyOf(cardByTitle('背景皮肤'));
     if (!body || body.querySelector('.lp-th')) return;
     ensureCss();
@@ -286,7 +379,7 @@
       '<div class="lp-th-seg">' +
       '<button type="button" data-m="light">浅色</button>' +
       '<button type="button" data-m="dark">深色</button>' +
-      '<button type="button" data-m="auto">跟随系统</button>' +
+      '<button type="button" data-m="auto">跟随时间</button>' +
       '</div>' +
       '<div class="lp-th-cust">' +
       '<div class="lp-th-grid">' +
@@ -392,14 +485,21 @@
 
   function start() {
     apply();
-    try {
-      var mq = window.matchMedia('(prefers-color-scheme: dark)');
-      var onChange = function () { var s = read(); if (s.mode === 'auto') apply(); };
-      if (mq.addEventListener) mq.addEventListener('change', onChange);
-      else if (mq.addListener) mq.addListener(onChange);
-    } catch (e) { }
     build();
     setInterval(build, 1200);
+    // 切换到设置页时 React 会重挂载内置皮肤区块，50ms 内再次隐藏兜底，防止六格闪现
+    var hideMoTimer = null;
+    var hideMo = new MutationObserver(function () {
+      if (location.pathname.indexOf('/settings') !== 0) return;
+      if (hideMoTimer) return;
+      hideMoTimer = setTimeout(function () { hideMoTimer = null; hideBuiltins(); }, 50);
+    });
+    if (document.body) hideMo.observe(document.body, { childList: true, subtree: true });
+    // 跟随时间：每分钟核对一次，跨过日出/日落边界时自动切换深浅
+    setInterval(function () {
+      var s = read();
+      if (s.mode === 'auto') apply();
+    }, 60000);
   }
 
   window.ledgerProTheme = { apply: apply, read: read, save: save };

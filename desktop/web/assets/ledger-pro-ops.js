@@ -132,6 +132,7 @@
   function describe(a, b) {
     var at = a.transactions || [], bt = b.transactions || [];
     var aa = a.accounts || [], ba = b.accounts || [];
+    function wpList(x) { var e = x.appSettings && x.appSettings.lpExt; return e && e.wealth && Array.isArray(e.wealth.items) ? e.wealth.items : []; }
     var aMap = {}, bMap = {};
     at.forEach(function (t) { aMap[t.id] = t; });
     bt.forEach(function (t) { bMap[t.id] = t; });
@@ -167,6 +168,20 @@
     var accAdd = ba.filter(function (x) { return !aAcc[x.id]; });
     if (accDel.length === 1 && accAdd.length === 0) return '删除账户「' + accDel[0].name + '」';
     if (accAdd.length === 1 && accDel.length === 0) return '新增账户「' + accAdd[0].name + '」';
+    // 银行理财清单存放在 appSettings.lpExt.wealth，单独识别，避免被笼统标成「修改设置」
+    var awp = wpList(a), bwp = wpList(b);
+    if (JSON.stringify(awp) !== JSON.stringify(bwp)) {
+      var aW = {}, bW = {};
+      awp.forEach(function (p) { aW[p.id] = p; });
+      bwp.forEach(function (p) { bW[p.id] = p; });
+      var wAdded = bwp.filter(function (p) { return !aW[p.id]; });
+      var wRemoved = awp.filter(function (p) { return !bW[p.id]; });
+      if (wAdded.length === 1) return '新增银行理财「' + (wAdded[0].name || '未命名') + '」';
+      if (wRemoved.length === 1) return '删除银行理财「' + (wRemoved[0].name || '未命名') + '」';
+      if (wAdded.length) return '新增 ' + wAdded.length + ' 项银行理财';
+      if (wRemoved.length) return '删除 ' + wRemoved.length + ' 项银行理财';
+      return '修改银行理财';
+    }
     if (accDel.length === 0 && accAdd.length === 0) {
       var changed = ba.filter(function (x) {
         var o = aAcc[x.id];
@@ -307,6 +322,8 @@
     if (entry.meta != null) {
       try { localStorage.setItem('ledgerpro:sv-meta-v1', entry.meta); } catch (e) { }
     }
+    // 其它侧车（银行理财等）在主库还原后回灌本机缓存并重绘；把快照内容一并传入
+    try { (window.__lpRestoreHooks || []).forEach(function (fn) { try { fn(snap); } catch (e) { } }); } catch (e) { }
     var arr = loadHist();
     var idx = -1;
     for (var i = 0; i < arr.length; i++) if (arr[i].id === entry.id) { idx = i; break; }
