@@ -1,15 +1,15 @@
 {
-  "version": "1.2.28",
-  "notes": "自定义背景下卡片浅灰底透明度可调，文字色自动与底色反色防撞色，不再出现看不清的字；跟随系统改为跟随时间：按当地日出日落自动切换浅色/暗色；暗色下去掉标签页切换时的灰色卡片过渡",
+  "version": "1.2.36",
+  "notes": "1.2.36 · 隐藏金额后数据看板不再露真数；修好了账户里点隐藏金额，账户管理页和流水页都打了星号，回到数据看板净资产和账户概览还是真数字这个漏点。",
   "android": {
-    "versionCode": 340,
-    "size": 56121393,
-    "sha256": "3704ae371b2b7e088666b3a21292e74b388297ed13fdc7a15a66a69c23ec118d",
-    "notes": "自定义背景下卡片浅灰底透明度可调，文字色自动与底色反色防撞色，不再出现看不清的字；跟随系统改为跟随时间：按当地日出日落自动切换浅色/暗色；暗色下去掉标签页切换时的灰色卡片过渡",
+    "versionCode": 348,
+    "size": 56127997,
+    "sha256": "21ee5a167a2ea86292d2b6b93351e142bcfcba459ce82ed0b4a1cdc150c037bc",
+    "notes": "1.2.36 · 隐藏金额后数据看板不再露真数；修好了账户里点隐藏金额，账户管理页和流水页都打了星号，回到数据看板净资产和账户概览还是真数字这个漏点。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.28/SmartLedger-1.2.28.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.28/SmartLedger-1.2.28.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.28/SmartLedger-1.2.28.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk"
     ]
   }
 }

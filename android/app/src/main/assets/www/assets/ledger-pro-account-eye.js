@@ -174,19 +174,12 @@
     }
     return false;
   }
-  function maskMetricValue(cell, locked) {
-    var card = cell.firstElementChild;
-    if (!card) return;
-    var val = card.querySelector('.text-3xl,.text-2xl');
-    if (!val) return;
-    if (locked) {
-      if (val.dataset.lpMaskOrig === undefined) val.dataset.lpMaskOrig = val.textContent;
-      if (val.textContent !== '****') val.textContent = '****';
-    } else if (val.dataset.lpMaskOrig !== undefined) {
-      val.textContent = val.dataset.lpMaskOrig;
-      delete val.dataset.lpMaskOrig;
-    }
-  }
+  /* 顶部三项汇总（总资产/总负债/净资产）的星号完全交给 ledger-pro-networth.js：
+     它用「属性 + CSS 伪元素」绘制，React 重渲染不会把星号清掉。
+     这里如果也去写 textContent，两边会互相覆盖 —— 星号与真值交替（闪烁），
+     更严重的是本函数写出的 **** 又被 networth 读成「用户在隐藏」，
+     于是账户全部显示金额、顶部却永远锁成星号。所以这里不再动文字。 */
+  function maskMetricValue(cell, locked) { }
   function refreshMetricCells() {
     var grid = metricGrid();
     if (!grid) return;

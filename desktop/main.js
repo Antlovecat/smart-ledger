@@ -834,7 +834,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
-    title: '智能记账本',
+    title: '智能记账本 Electron 版',
     autoHideMenuBar: true,
     backgroundColor: '#f9f8f6',
     webPreferences: {

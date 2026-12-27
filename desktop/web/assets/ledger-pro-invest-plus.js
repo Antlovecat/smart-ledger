@@ -65,12 +65,24 @@
   function readApp() {
     try { return JSON.parse(localStorage.getItem(K_APP) || '{}') || {}; } catch (e) { return {}; }
   }
+  /* 定期存款按持有天数摊息：总利息 × 已持有天数 ÷（起息日→到期日 总天数），到期后取全额 */
+  function depositAccrued(dp) {
+    var ex = num(dp && dp.expectedInterest), pi = num(dp && dp.principal);
+    if (!dp || !dp.startDate || !dp.maturityDate) return ex;
+    var a = new Date(dp.startDate + 'T00:00:00'), b = new Date(dp.maturityDate + 'T00:00:00'), n = new Date();
+    if (isNaN(a.getTime()) || isNaN(b.getTime())) return ex;
+    n.setHours(0, 0, 0, 0);
+    var t = Math.round((b - a) / 864e5);
+    if (!(t > 0)) return ex;
+    var h = Math.max(0, Math.round((n - a) / 864e5));
+    return ex * Math.min(h, t) / t;
+  }
   function basePortfolio() {
     var d = readApp();
     var value = 0, cost = 0;
     (d.investments || []).forEach(function (i) {
       if (i.type === 'deposit' && i.deposit) {
-        value += num(i.deposit.principal) + num(i.deposit.expectedInterest);
+        value += num(i.deposit.principal) + depositAccrued(i.deposit);
         cost += num(i.deposit.principal);
       } else if (i.type === 'fund' && i.fundType === 'money') {
         value += num(i.quantity) * 1;

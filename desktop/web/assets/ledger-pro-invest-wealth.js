@@ -403,9 +403,20 @@
     if (!(num(p.amount) > 0) || !(num(p.benchmark) > 0) || !(days > 0)) return 0;
     return Math.round(num(p.amount) * num(p.benchmark) / 100 * days / 365 * 100) / 100;
   }
+  /* 未到期理财按持有天数摊息：预计收益 × 已持有天数 ÷（买入日→到期日 总天数） */
+  function accruedProfit(p) {
+    var total = estProfit(p);
+    var days = dayDiff(p.buyDate, p.maturityDate);
+    if (days == null || days <= 0) days = num(p.termDays);
+    if (!(days > 0)) return total;
+    var h = dayDiff(p.buyDate, todayStr());
+    if (h == null) h = 0;
+    h = Math.max(0, Math.min(h, days));
+    return Math.round(total * h / days * 100) / 100;
+  }
   function marketValue(p) {
     if (num(p.shares) > 0 && num(p.nav) > 0) return Math.round(num(p.shares) * num(p.nav) * 100) / 100;
-    return Math.round((num(p.amount) + estProfit(p)) * 100) / 100;
+    return Math.round((num(p.amount) + accruedProfit(p)) * 100) / 100;
   }
   function wpTotals() {
     var s = readWp();
