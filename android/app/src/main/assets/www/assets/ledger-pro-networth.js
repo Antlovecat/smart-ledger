@@ -68,6 +68,18 @@
      注意：只认「账户还在」的遮码记录。账户被删掉后键会残留，
      若不校验就会永久把顶部锁成星号（用户看到的就是「都没隐藏却还是 ****」）。 */
   var MASK_KEY = 'ledgerpro:sv-mask-v1';
+  /* 账户「解锁查看」是 App 内的临时解锁：React 把它记在内存里的已解锁集合，
+     储蓄本 data 里的 isHidden 一直是 true。侧车脚本读不到 React 内存，
+     所以由 ledger-pro-account-eye.js 观察卡片按钮（重新加锁 = 已解锁）写一份
+     会话级解锁表，这里据此判断「这个隐藏账户此刻是否露着金额」。
+     用 sessionStorage：和 App 的解锁一样，重启即失效，不会把隐藏永久解掉。 */
+  var UNLOCK_KEY = 'ledgerpro:unlock-v1';
+  function unlockMap() {
+    try {
+      var u = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || '{}');
+      return (u && typeof u === 'object') ? u : {};
+    } catch (e) { return {}; }
+  }
   function maskMap() {
     try {
       var m = JSON.parse(localStorage.getItem(MASK_KEY) || '{}');
@@ -103,13 +115,15 @@
         localStorage.setItem(MASK_KEY, JSON.stringify(clean));
       } catch (e3) { }
     }
+    /* 原生账户卡右上角「隐藏账户」按钮写的是 accounts[].isHidden。
+       它和眼睛按钮（ledgerpro:sv-mask-v1）是两套入口，用户用哪个都得认。
+       但 isHidden 只表示「加过锁」，不代表此刻还遮着：用户点了「解锁查看」
+       之后卡片已经露金额，若还按 isHidden 一直遮，就会「卡片有金额、
+       看板顶部永远星号」。解锁表（UNLOCK_KEY，会话级）里有的账户算已解锁。 */
+    var um = unlockMap();
     for (var i = 0; i < alive.list.length; i++) {
-      /* 原生账户卡右上角「隐藏账户」按钮写的是 accounts[].isHidden。
-         它和眼睛按钮（ledgerpro:sv-mask-v1）是两套入口，用户用哪个都得认，
-         否则会出现「账户页、流水页已经打码，数据看板还在显示真实金额」。
-         账户页有卡片时以卡片实际是否 **** 为准（见 pageLocked），这里只服务看板等无卡片的页面。 */
       var a = alive.list[i];
-      if (a.isHidden === true) return true;
+      if (a.isHidden === true && !um[a.id]) return true;
       if (a.amountMasked === true || a.masked === true) return true;
     }
     return false;

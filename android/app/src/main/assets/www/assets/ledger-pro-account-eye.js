@@ -128,34 +128,58 @@
     if (val) return (val.innerText || '').replace(/\s+/g, '').indexOf('****') >= 0;
     return (card.innerText || '').indexOf('****') >= 0;
   }
-  // 把「已解锁、金额可见」的账户写回账户数据，避免重启后又变回隐藏。
-  // 只写 false（解锁），从不写 true：隐私锁打开时所有卡片都是 ****，
-  // 若按 DOM 反推成 isHidden=true，会把用户已经解锁的账户重新锁回去
-  // （安卓端就是这个问题：退出时写了一次 true，下次打开全部恢复隐藏）。
-  function syncAccountVisibility() {
-    if (location.pathname !== '/accounts') return;
-    var d = readAppData();
-    if (!d || !Array.isArray(d.accounts) || !d.accounts.length) return;
-    var cards = [].slice.call(document.querySelectorAll('.lp-account-card'));
-    if (!cards.length) return;
-    var maskedCount = 0;
-    var visible = [];
-    cards.forEach(function (card) {
-      if (cardAmountMasked(card)) { maskedCount++; return; }
-      var name = cardAccountName(card);
-      if (name) visible.push(name);
-    });
-    // 全部处于遮挡状态 = 隐私锁生效中，此时不反推任何隐藏状态
-    if (maskedCount >= cards.length) return;
-    if (!visible.length) return;
-    var changed = false;
-    d.accounts.forEach(function (a) {
-      var name = (a.name || '').trim();
-      if (!name) return;
-      if (visible.indexOf(name) >= 0 && a.isHidden) { a.isHidden = false; changed = true; }
-    });
-    if (changed) writeAppData(d);
+  // 「解锁查看」在 App 里是会话级解锁：React 把 id 记在内存里的已解锁集合，
+  // 数据层 accounts[].isHidden 始终是 true（点「重新加锁」才会变回去）。
+  // 侧车脚本读不到 React 内存，所以按卡片按钮标题（重新加锁＝已解锁、
+  // 解锁查看＝仍遮着）维护一份会话级解锁表，给 ledger-pro-networth.js 判看板顶部打不打码。
+  // 用 sessionStorage：和 App 的解锁同生命周期，重启即失效，不会把隐藏永久解掉。
+  var UNLOCK_KEY = 'ledgerpro:unlock-v1';
+  function readUnlock() {
+    try { var o = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
   }
+  function writeUnlock(o) {
+    try { sessionStorage.setItem(UNLOCK_KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  function accountIdByName(name) {
+    var d = readAppData();
+    var list = (d && d.accounts) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && (list[i].name || '').trim() === name) return list[i].id;
+    }
+    return '';
+  }
+  function hostName(host) {
+    if (!host) return '';
+    var n = cardAccountName(host);
+    if (n) return n;
+    n = host.querySelector('.font-semibold.truncate,.font-medium.truncate,.font-semibold,.font-medium,.truncate');
+    return n ? (n.innerText || '').trim() : '';
+  }
+  function syncUnlockState() {
+    if (location.pathname !== '/accounts') return;
+    var btns = [].slice.call(document.querySelectorAll('button[title="解锁查看"],button[title="重新加锁"],button[title="隐藏账户"]'));
+    if (!btns.length) return;
+    var map = readUnlock(), changed = false;
+    btns.forEach(function (b) {
+      /* 只认 App 自己的那颗操作按钮。我们自己注入的
+         「显示账户 / 隐藏账户」小按钮标题也叫隐藏账户，误算进去会把解锁表删掉。 */
+      if (b.classList && (b.classList.contains('lp-winctl-btn') || b.classList.contains('lp-amount-toggle'))) return;
+      if (b.closest && b.closest('.lp-winctl')) return;
+      var host = b.closest ? (b.closest('.lp-account-card') || b.closest('tr') || b.closest('li')) : null;
+      if (!host) return;
+      var name = hostName(host);
+      if (!name) return;
+      var id = accountIdByName(name);
+      if (!id) return;
+      if (b.title === '重新加锁') { if (!map[id]) { map[id] = 1; changed = true; } }
+      else if (map[id]) { delete map[id]; changed = true; }
+    });
+    if (changed) writeUnlock(map);
+  }
+  // 旧版这里会把「卡片露着金额」反推写成 accounts[].isHidden=false 落盘。
+  // 那个写入会和 React 的内存状态来回打架（存了又被打回 true），
+  // 表现就是卡片金额/「隐藏金额」小标签一直闪。改成只维护会话解锁表。
+  function syncAccountVisibility() { syncUnlockState(); }
   function metricGrid() {
     var leaf = [].slice.call(document.querySelectorAll('*')).find(function (e) { return e.children.length === 0 && e.textContent.trim() === '总资产'; });
     return leaf ? leaf.closest('.grid.grid-cols-12') : null;
@@ -244,6 +268,9 @@
   function liveHideSource(card) {
     return card.querySelector('button[title="解锁查看"]') || card.querySelector('button[title="重新加锁"]') || card.querySelector('button[title="隐藏账户"]');
   }
+  /* 小标签「显示金额 / 隐藏金额」：必须复用同一个节点。
+     以前每次 mount（500ms 一次）都 remove + 新建，节点被反复替换，
+     用户看到的就是这个标签一直在闪。现在只改文案。 */
   function ensureAmountToggle(card) {
     var lockSrc = card.querySelector('button[title="解锁查看"]');
     var relockSrc = card.querySelector('button[title="重新加锁"]');
@@ -252,16 +279,23 @@
       if (old) old.remove();
       return;
     }
-    if (old) old.remove();
+    var label = lockSrc ? '显示金额' : '隐藏金额';
+    if (old) {
+      if (old.textContent !== label) old.textContent = label;
+      if (old.title !== label) old.title = label;
+      if (old.parentNode !== card) card.appendChild(old);
+      return;
+    }
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'lp-amount-toggle';
-    btn.textContent = lockSrc ? '显示金额' : '隐藏金额';
-    btn.title = btn.textContent;
+    btn.textContent = label;
+    btn.title = label;
     btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     btn.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
-      var src = lockSrc ? card.querySelector('button[title="解锁查看"]') : card.querySelector('button[title="重新加锁"]');
+      // 每次点击都重新取当前那颗按钮：解锁后标题会从「解锁查看」变成「重新加锁」
+      var src = card.querySelector('button[title="解锁查看"]') || card.querySelector('button[title="重新加锁"]');
       if (src) src.click();
       setTimeout(mount, 250);
       setTimeout(syncAccountVisibility, 1200);
@@ -289,65 +323,81 @@
 
     ensureAmountToggle(card);
 
+    /* 卡片右上角三个小按钮同样复用节点：原来每次 mount 都 win.innerHTML='' 重建，
+       500ms 一次的重建会让图标/标题跟着闪。现在只在缺失时补建，其余只更新状态。 */
     var win = card.querySelector('.lp-winctl');
     if (!win) {
       win = document.createElement('div');
       win.className = 'lp-winctl';
       card.appendChild(win);
     }
-    win.innerHTML = '';
     var lockSrc = card.querySelector('button[title="解锁查看"]');
-    var hideSrc = liveHideSource(card);
 
-    var bFold = document.createElement('button');
-    bFold.type = 'button'; bFold.className = 'lp-winctl-btn lp-win-fold'; bFold.title = '折叠账户'; bFold.textContent = '−';
-    bFold.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-    bFold.addEventListener('click', function (e) {
-      e.preventDefault(); e.stopPropagation();
-      // 分类下只有这一个账户时，折叠按钮直接收起整个分类
-      var grid = card.closest('.lp-account-grid');
-      if (grid) {
-        var inGroup = grid.querySelectorAll('.lp-account-card').length;
-        if (inGroup <= 1) {
-          var holder = grid.parentElement;
-          var groupHeader = holder ? holder.querySelector('button') : null;
-          if (groupHeader) {
-            groupHeader.click();
-            setTimeout(mount, 200);
-            return;
+    var bFold = win.querySelector('.lp-win-fold');
+    if (!bFold) {
+      bFold = document.createElement('button');
+      bFold.type = 'button'; bFold.className = 'lp-winctl-btn lp-win-fold'; bFold.title = '折叠账户'; bFold.textContent = '−';
+      bFold.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      bFold.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        // 分类下只有这一个账户时，折叠按钮直接收起整个分类
+        var grid = card.closest('.lp-account-grid');
+        if (grid) {
+          var inGroup = grid.querySelectorAll('.lp-account-card').length;
+          if (inGroup <= 1) {
+            var holder = grid.parentElement;
+            var groupHeader = holder ? holder.querySelector('button') : null;
+            if (groupHeader) {
+              groupHeader.click();
+              setTimeout(mount, 200);
+              return;
+            }
           }
         }
-      }
-      var src = card.querySelector('button[title="折叠账户"]');
-      if (src) src.click();
-      setTimeout(mount, 180);
-    });
+        var src = card.querySelector('button[title="折叠账户"]');
+        if (src) src.click();
+        setTimeout(mount, 180);
+      });
+    }
 
-    var bHide = document.createElement('button');
-    bHide.type = 'button'; bHide.className = 'lp-winctl-btn lp-win-hide';
-    bHide.title = lockSrc ? '显示账户' : '隐藏账户';
-    bHide.setAttribute('aria-label', bHide.title);
-    bHide.innerHTML = lockSrc ? EYE_ON : EYE_OFF;
-    bHide.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-    bHide.addEventListener('click', function (e) {
-      e.preventDefault(); e.stopPropagation();
-      var src = liveHideSource(card);
-      if (src) src.click();
-      setTimeout(mount, 220);
-      setTimeout(syncAccountVisibility, 900);
-    });
+    var bHide = win.querySelector('.lp-win-hide');
+    if (!bHide) {
+      bHide = document.createElement('button');
+      bHide.type = 'button'; bHide.className = 'lp-winctl-btn lp-win-hide';
+      bHide.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      bHide.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var src = liveHideSource(card);
+        if (src) src.click();
+        setTimeout(mount, 220);
+        setTimeout(syncAccountVisibility, 900);
+      });
+    }
+    var hideTitle = lockSrc ? '显示账户' : '隐藏账户';
+    if (bHide.title !== hideTitle) { bHide.title = hideTitle; bHide.setAttribute('aria-label', hideTitle); }
+    var hideIcon = lockSrc ? EYE_ON : EYE_OFF;
+    if (bHide.dataset.lpIcon !== (lockSrc ? 'on' : 'off')) {
+      bHide.dataset.lpIcon = lockSrc ? 'on' : 'off';
+      bHide.innerHTML = hideIcon;
+    }
 
-    var bDel = document.createElement('button');
-    bDel.type = 'button'; bDel.className = 'lp-winctl-btn lp-win-del'; bDel.title = '删除账户'; bDel.textContent = '×';
-    bDel.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-    bDel.addEventListener('click', function (e) {
-      e.preventDefault(); e.stopPropagation();
-      var src = findDelete(card);
-      if (src) src.click();
-      setTimeout(mount, 300);
-    });
+    var bDel = win.querySelector('.lp-win-del');
+    if (!bDel) {
+      bDel = document.createElement('button');
+      bDel.type = 'button'; bDel.className = 'lp-winctl-btn lp-win-del'; bDel.title = '删除账户'; bDel.textContent = '×';
+      bDel.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      bDel.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var src = findDelete(card);
+        if (src) src.click();
+        setTimeout(mount, 300);
+      });
+    }
 
-    win.appendChild(bFold); win.appendChild(bHide); win.appendChild(bDel);
+    // 只在顺序不对时重排一次，避免每 500ms 动一次 DOM
+    if (win.children.length !== 3 || win.children[0] !== bFold || win.children[1] !== bHide || win.children[2] !== bDel) {
+      win.appendChild(bFold); win.appendChild(bHide); win.appendChild(bDel);
+    }
     card.draggable = true;
   }
   function foldedName(item) {
@@ -615,6 +665,7 @@
     compactCollapsed();
     compactGroupCollapsed();
     maskGroupTotals();
+    syncUnlockState();
     scheduleVisibilitySync();
   }
 

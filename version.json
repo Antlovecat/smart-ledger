@@ -1,15 +1,15 @@
 {
-  "version": "1.2.36",
-  "notes": "1.2.36 · 隐藏金额后数据看板不再露真数；修好了账户里点隐藏金额，账户管理页和流水页都打了星号，回到数据看板净资产和账户概览还是真数字这个漏点。",
+  "version": "1.2.37",
+  "notes": "1.2.37 · 手机版解锁隐藏账户后数据看板不再显示星号；修好了在账户管理页点开隐藏账户、输入隐私密码解锁，卡片金额已经露出来了，但回到数据看板最上面一行的净资产、负债、本月收入、本月支出仍然是星号这个漏点。",
   "android": {
-    "versionCode": 348,
-    "size": 56127997,
-    "sha256": "21ee5a167a2ea86292d2b6b93351e142bcfcba459ce82ed0b4a1cdc150c037bc",
-    "notes": "1.2.36 · 隐藏金额后数据看板不再露真数；修好了账户里点隐藏金额，账户管理页和流水页都打了星号，回到数据看板净资产和账户概览还是真数字这个漏点。",
+    "versionCode": 349,
+    "size": 56129373,
+    "sha256": "d416fed72ae3b85ee73cee2e992308d2960225b843f6d0dad0fa15845410f76e",
+    "notes": "1.2.37 · 手机版解锁隐藏账户后数据看板不再显示星号；修好了在账户管理页点开隐藏账户、输入隐私密码解锁，卡片金额已经露出来了，但回到数据看板最上面一行的净资产、负债、本月收入、本月支出仍然是星号这个漏点。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.36/SmartLedger-1.2.36.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.37/SmartLedger-1.2.37.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.37/SmartLedger-1.2.37.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.37/SmartLedger-1.2.37.apk"
     ]
   }
 }
