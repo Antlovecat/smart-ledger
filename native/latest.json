@@ -1,13 +1,10 @@
 {
-  "version": "2.0.0-alpha.34",
-  "file": "ledger-app-2.0.0-alpha.34.exe",
-  "size": 22124544,
-  "sha256": "cb2eb2b3d8e9b97aa90a61958f08bc5a2cc157ba985e59947c22034aa397562a",
-  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.34/ledger-app-2.0.0-alpha.34.exe",
+  "version": "2.0.0-alpha.35",
+  "file": "ledger-app-2.0.0-alpha.35.exe",
+  "size": 22128640,
+  "sha256": "95ccc0893fa080226db1f86b8cacbf3ed2d2c824198215ef45b826608ffd0891",
+  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.35/ledger-app-2.0.0-alpha.35.exe",
   "notes": [
-    "数据看板新增「收支趋势（近6个月）」折线卡：收入绿、支出粉，带月份刻度与圆点，可拖拽/缩放/隐藏，老布局自动排在「收支分析」右侧",
-    "新增语音记账：首页「语音」入口 → 说一句或手输「昨天午饭35元微信」→ 解析预览（日期/收支/金额/分类/账户）→ 下一步带入记一笔核对保存",
-    "语音识别走 Windows 自带中文识别（zh-CN），不可用时自动降级为手输",
-    "人情往来「往来对象」弹窗净额口径修正为「送 − 收」，正数为对方欠我，负数为我欠对方"
+    "语音识别隐私提示改为中文，弹窗新增「语音设置」入口；其余同 alpha.34（收支趋势卡、语音记账、人情净额口径）"
   ]
 }
