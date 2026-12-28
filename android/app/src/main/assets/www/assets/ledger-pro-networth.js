@@ -196,7 +196,36 @@
      绝不能拿整段 textContent 去 indexOf('****') —— 顶部汇总本身就被打成 ****，
      一旦把顶部/表格行算进来，就会「自己看到自己的星号」从而永久锁死，
      表现就是所有账户都没隐藏、上面却一直是星号。 */
+  /* 看板上唯一可信的真相是「React 自己怎么渲染顶部指标」：
+     它隐藏时写 '****'，解锁后写真金额。侧车脚本的星号画在伪元素上，textContent 始终是 React 原值，
+     所以在这里读到的就是 React 的判断，不会自己看到自己。
+     之前只看数据层的 isHidden + 解锁表：用户在看板/别处解锁（React 只把 id 记在内存里）时解锁表是空的，
+     于是卡片已经露出金额、看板仍被我们强行打码 —— 就是「解锁了首页还是星号」这个反复出现的毛病。
+     返回 true=已隐藏、false=已解锁、null=顶部指标还没渲染出来。 */
+  var TOP_LABELS = ['净资产', '总资产', '总负债', '负债'];
+  function reactDashboardLocked() {
+    var sawMoney = false, sawStar = false;
+    for (var i = 0; i < TOP_LABELS.length; i++) {
+      var card = cardOf(TOP_LABELS[i]);
+      if (!card) continue;
+      var v = card.querySelector('.tabular-nums');
+      if (!v) continue;
+      var t = (v.textContent || '').trim();
+      if (!t) continue;
+      if (t.indexOf('****') >= 0) sawStar = true;
+      else if (MONEY_RE.test(t)) sawMoney = true;
+    }
+    if (sawMoney) return false;
+    if (sawStar) return true;
+    return null;
+  }
+
   function pageLocked() {
+    /* 首页优先跟随 React 的实际渲染结果（解锁后它立刻改成真金额，我们也立刻解除打码） */
+    if (location.pathname === '/') {
+      var rr = reactDashboardLocked();
+      if (rr !== null) return rr;
+    }
     if (location.pathname === '/accounts') {
       try {
         var cards = document.querySelectorAll('.lp-account-card, .lp-svg-card');
