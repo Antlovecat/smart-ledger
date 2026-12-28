@@ -1,15 +1,15 @@
 {
-  "version": "1.2.39",
-  "notes": "1.2.39 · 修好了手机版首页顶部（净资产 / 负债 / 本月收入 / 本月支出）一直显示星号的问题：已销户账户身上残留的隐藏金额标记被看板当成还在隐藏。；这些账户既不在列表里、也没有解锁入口，于是出现账户页全是真金额、首页却永远打码。现在启动和归档账户时都会清掉这类脏标记，已有数据装上打开即自",
+  "version": "1.2.40",
+  "notes": "1.2.40 · 销户账户从账户管理页收进设置 → 数据概况，不再占着账户列表底部的位置。；数据概况里新增已销户账户卡片，显示共有几个、每个账户的余额，可逐个删除；删除只摘掉账户本身，历史流水全部保留。",
   "android": {
-    "versionCode": 351,
-    "size": 56131963,
-    "sha256": "a084fc96f54e02bc0648ce5ebb1fe915e4571387163ee12ce0dbdea527cedd71",
-    "notes": "1.2.39 · 修好了手机版首页顶部（净资产 / 负债 / 本月收入 / 本月支出）一直显示星号的问题：已销户账户身上残留的隐藏金额标记被看板当成还在隐藏。；这些账户既不在列表里、也没有解锁入口，于是出现账户页全是真金额、首页却永远打码。现在启动和归档账户时都会清掉这类脏标记，已有数据装上打开即自",
+    "versionCode": 352,
+    "size": 56136918,
+    "sha256": "8a22a84e7becff7e1c5255cfb6eea5a614ed32258bbd07adf8fc742cbe490dba",
+    "notes": "1.2.40 · 销户账户从账户管理页收进设置 → 数据概况，不再占着账户列表底部的位置。；数据概况里新增已销户账户卡片，显示共有几个、每个账户的余额，可逐个删除；删除只摘掉账户本身，历史流水全部保留。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk"
     ]
   }
 }
