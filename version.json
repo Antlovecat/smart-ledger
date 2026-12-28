@@ -1,15 +1,15 @@
 {
-  "version": "1.2.38",
-  "notes": "1.2.38 · 解锁隐藏账户后首页看板不再残留星号；换了判断口径：首页顶部那行净资产 / 负债 / 本月收入 / 本月支出到底打不打码，不再由脚本自己猜，而是直接跟随应用自己的渲染结果——应用把金额写成星号，脚本才补打码；应用已经解锁显示真金额，脚本立刻撤掉星号。",
+  "version": "1.2.39",
+  "notes": "1.2.39 · 修好了手机版首页顶部（净资产 / 负债 / 本月收入 / 本月支出）一直显示星号的问题：已销户账户身上残留的隐藏金额标记被看板当成还在隐藏。；这些账户既不在列表里、也没有解锁入口，于是出现账户页全是真金额、首页却永远打码。现在启动和归档账户时都会清掉这类脏标记，已有数据装上打开即自",
   "android": {
-    "versionCode": 350,
-    "size": 56129877,
-    "sha256": "160341c6a4011b934c7b9e0034bae98ba3c8226260aee1de18c96599524c16dc",
-    "notes": "1.2.38 · 解锁隐藏账户后首页看板不再残留星号；换了判断口径：首页顶部那行净资产 / 负债 / 本月收入 / 本月支出到底打不打码，不再由脚本自己猜，而是直接跟随应用自己的渲染结果——应用把金额写成星号，脚本才补打码；应用已经解锁显示真金额，脚本立刻撤掉星号。",
+    "versionCode": 351,
+    "size": 56131963,
+    "sha256": "a084fc96f54e02bc0648ce5ebb1fe915e4571387163ee12ce0dbdea527cedd71",
+    "notes": "1.2.39 · 修好了手机版首页顶部（净资产 / 负债 / 本月收入 / 本月支出）一直显示星号的问题：已销户账户身上残留的隐藏金额标记被看板当成还在隐藏。；这些账户既不在列表里、也没有解锁入口，于是出现账户页全是真金额、首页却永远打码。现在启动和归档账户时都会清掉这类脏标记，已有数据装上打开即自",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.38/SmartLedger-1.2.38.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.38/SmartLedger-1.2.38.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.38/SmartLedger-1.2.38.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.39/SmartLedger-1.2.39.apk"
     ]
   }
 }

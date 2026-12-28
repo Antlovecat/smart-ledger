@@ -90,6 +90,11 @@
     var list = [], map = {};
     (readData().accounts || []).forEach(function (a) {
       if (!a || !a.id) return;
+      /* 已销户（archived）的账户不在任何列表里显示，但它们身上常带着 isHidden=true
+         （销户时顺手写上的）。把它们算进「是否隐藏」，就会出现
+         「账户页每张卡都露着真金额，首页却永远一片星号、输密码解锁也没用」——
+         归档账户永远不会被解锁，判断永远成立。所以这里彻底排除。 */
+      if (a.archived === true) return;
       list.push(a);
       map[a.id] = a;
     });
@@ -221,10 +226,14 @@
   }
 
   function pageLocked() {
-    /* 首页优先跟随 React 的实际渲染结果（解锁后它立刻改成真金额，我们也立刻解除打码） */
+    /* 首页：App 已经显示真金额（reactDashboardLocked 返回 false）就立刻解除打码；
+       App 显示星号时，还要再看数据层 —— 因为 App 会把「已销户」账户的隐藏标记也算进去，
+       那种情况下账户页其实全都露着金额，不该跟着打码。只有真正在用、且没被解锁的账户
+       处于隐藏态时，首页才跟着打码。 */
     if (location.pathname === '/') {
       var rr = reactDashboardLocked();
-      if (rr !== null) return rr;
+      if (rr === false) return false;
+      return lockedByData();
     }
     if (location.pathname === '/accounts') {
       try {

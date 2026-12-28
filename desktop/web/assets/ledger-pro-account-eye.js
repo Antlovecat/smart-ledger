@@ -678,6 +678,31 @@
       syncAccountVisibility();
     }, 400);
   }
+  /* 已销户账户不该带 isHidden：销户时 App 会写 archived:true + isHidden:true，
+     而首页看板判断「要不要打码」会把它们算进去 —— 它们永远见不到、也解不了锁，
+     结果就是账户页全露真金额、首页永远一片星号。启动时另有 ledger-pro-fix-archived.js 兜底；
+     这里负责「用户当场把某个隐藏账户归档」的情况，顺手清掉，避免这份脏标记一直留在数据里。 */
+  function normalizeArchived() {
+    var d = readAppData();
+    var changed = false, arch = {};
+    (d.accounts || []).forEach(function (a) {
+      if (!a || !a.id || a.archived !== true) return;
+      arch[a.id] = 1;
+      if (a.isHidden === true) { a.isHidden = false; changed = true; }
+    });
+    if (changed) writeAppData(d);
+    try {
+      var m = JSON.parse(localStorage.getItem('ledgerpro:sv-mask-v1') || '{}'), dirty = false, clean = {};
+      for (var k in m) {
+        if (!Object.prototype.hasOwnProperty.call(m, k) || !m[k]) continue;
+        if (arch[k]) { dirty = true; continue; }
+        clean[k] = 1;
+      }
+      if (dirty) localStorage.setItem('ledgerpro:sv-mask-v1', JSON.stringify(clean));
+    } catch (e2) { }
+  }
+  window.__lpNormalizeArchived = normalizeArchived;
+  setInterval(function () { try { normalizeArchived(); } catch (e) { } }, 2000);
   setInterval(mount, 500);
   // 折叠/展开时 React 会重建分组网格节点，及时补回 lp-account-grid，
   // 否则卡片会先按 3 列排布（变宽）再跳回 4 列
