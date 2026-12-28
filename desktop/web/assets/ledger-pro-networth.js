@@ -68,15 +68,17 @@
      注意：只认「账户还在」的遮码记录。账户被删掉后键会残留，
      若不校验就会永久把顶部锁成星号（用户看到的就是「都没隐藏却还是 ****」）。 */
   var MASK_KEY = 'ledgerpro:sv-mask-v1';
-  /* 账户「解锁查看」是 App 内的临时解锁：React 把它记在内存里的已解锁集合，
-     储蓄本 data 里的 isHidden 一直是 true。侧车脚本读不到 React 内存，
-     所以由 ledger-pro-account-eye.js 观察卡片按钮（重新加锁 = 已解锁）写一份
-     会话级解锁表，这里据此判断「这个隐藏账户此刻是否露着金额」。
-     用 sessionStorage：和 App 的解锁一样，重启即失效，不会把隐藏永久解掉。 */
+  /* 账户「解锁查看」是 App 内的解锁：React 把它记在内存里的已解锁集合。
+     侧车脚本读不到 React 内存，所以由 ledger-pro-account-eye.js 观察卡片按钮
+     （重新加锁 = 已解锁）写一份解锁表，这里据此判断「这个隐藏账户此刻是否露着金额」。
+     解锁表已改为 localStorage 持久化：关闭时的显示/隐藏状态决定下次打开的状态。 */
   var UNLOCK_KEY = 'ledgerpro:unlock-v1';
+  var VISIBLE_KEY = 'ledgerpro:acct-visible-v1';
   function unlockMap() {
     try {
-      var u = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || '{}');
+      var raw = localStorage.getItem(VISIBLE_KEY);
+      if (raw === null) raw = sessionStorage.getItem(UNLOCK_KEY) || '{}';
+      var u = JSON.parse(raw || '{}');
       return (u && typeof u === 'object') ? u : {};
     } catch (e) { return {}; }
   }

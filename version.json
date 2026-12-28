@@ -1,15 +1,15 @@
 {
-  "version": "1.2.41",
-  "notes": "智能记账本 1.2.41（Electron 版）；本次修的是账户管理页卡片右上角三个按钮集体消失的问题，桌面端与手机端同步生效。",
+  "version": "1.2.42",
+  "notes": "智能记账本 1.2.42（Electron 版）；账户金额解锁查看的状态现在会记住：解锁后关闭软件，下次打开同一个账户仍然显示金额，不用每次重新点解锁。",
   "android": {
-    "versionCode": 353,
-    "size": 56138234,
-    "sha256": "b570aab9d9798959bb75f2a9ecb05ae85d8bf9df25b740420dbd44c1dce6d9a3",
-    "notes": "智能记账本 1.2.41（Electron 版）；本次修的是账户管理页卡片右上角三个按钮集体消失的问题，桌面端与手机端同步生效。",
+    "versionCode": 354,
+    "size": 56139258,
+    "sha256": "fa4c62bca98a65a6f249e1e91c515c46081272d480c7be6bf025ee7674a4cc30",
+    "notes": "智能记账本 1.2.42（Electron 版）；账户金额解锁查看的状态现在会记住：解锁后关闭软件，下次打开同一个账户仍然显示金额，不用每次重新点解锁。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk"
     ]
   }
 }
