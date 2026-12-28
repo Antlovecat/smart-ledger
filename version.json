@@ -1,15 +1,15 @@
 {
-  "version": "1.2.40",
-  "notes": "1.2.40 · 销户账户从账户管理页收进设置 → 数据概况，不再占着账户列表底部的位置。；数据概况里新增已销户账户卡片，显示共有几个、每个账户的余额，可逐个删除；删除只摘掉账户本身，历史流水全部保留。",
+  "version": "1.2.41",
+  "notes": "智能记账本 1.2.41（Electron 版）；本次修的是账户管理页卡片右上角三个按钮集体消失的问题，桌面端与手机端同步生效。",
   "android": {
-    "versionCode": 352,
-    "size": 56136918,
-    "sha256": "8a22a84e7becff7e1c5255cfb6eea5a614ed32258bbd07adf8fc742cbe490dba",
-    "notes": "1.2.40 · 销户账户从账户管理页收进设置 → 数据概况，不再占着账户列表底部的位置。；数据概况里新增已销户账户卡片，显示共有几个、每个账户的余额，可逐个删除；删除只摘掉账户本身，历史流水全部保留。",
+    "versionCode": 353,
+    "size": 56138234,
+    "sha256": "b570aab9d9798959bb75f2a9ecb05ae85d8bf9df25b740420dbd44c1dce6d9a3",
+    "notes": "智能记账本 1.2.41（Electron 版）；本次修的是账户管理页卡片右上角三个按钮集体消失的问题，桌面端与手机端同步生效。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.40/SmartLedger-1.2.40.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.41/SmartLedger-1.2.41.apk"
     ]
   }
 }

@@ -56,6 +56,10 @@
     '.lp-winctl-btn.lp-win-del:hover{background:#fee2e2;color:#dc2626;}',
     '.lp-winctl-btn svg{width:12px!important;height:12px!important;}',
     '.lp-collapsed-card{display:none!important;}',
+    '.lp-account-card[data-lp-folded="1"]{display:none!important;}',
+    '.lp-own-fold-strip{display:flex;align-items:center;gap:8px;width:100%;grid-column:1/-1!important;order:-1!important;height:36px;padding:0 12px;border:1px dashed rgba(100,125,135,.55);border-radius:8px;background:rgba(255,255,255,.62);color:#52676f;text-align:left;cursor:pointer;font-size:12px;line-height:34px;}',
+    '.lp-own-fold-strip b{font-weight:700;color:#2563eb;}',
+    '.lp-own-fold-strip .lp-ofs-expand{margin-left:auto;flex:0 0 auto;font-size:11px;font-weight:600;color:#2563eb;}',
     '.lp-fold-item-hidden{display:none!important;}',
     '.lp-fold-strip-card{grid-column:1/-1!important;order:-1!important;justify-self:stretch!important;width:100%!important;margin:0 0 4px!important;}',
     '.lp-fold-strip-row td{padding:0!important;border:0!important;background:transparent!important;}',
@@ -262,11 +266,18 @@
     }
   }
   function mark(node, cls) { if (node) node.classList.add(cls); }
+  /* 判是不是我们自己往卡片上加的按钮（右上角 −/眼睛/× 或「显示金额」小标签） */
+  function isOwnControl(node) {
+    if (!node || !node.classList) return false;
+    if (node.classList.contains('lp-winctl-btn') || node.classList.contains('lp-amount-toggle')) return true;
+    return !!(node.closest && (node.closest('.lp-winctl') || node.closest('.lp-amount-toggle')));
+  }
   function findDelete(card) {
     return [].slice.call(card.querySelectorAll('button')).find(function (b) { return b.textContent.trim() === '删除'; });
   }
   function liveHideSource(card) {
-    return card.querySelector('button[title="解锁查看"]') || card.querySelector('button[title="重新加锁"]') || card.querySelector('button[title="隐藏账户"]');
+    var list = [].slice.call(card.querySelectorAll('button[title="解锁查看"],button[title="重新加锁"],button[title="隐藏账户"]'));
+    return list.filter(function (b) { return !isOwnControl(b); })[0] || null;
   }
   /* 小标签「显示金额 / 隐藏金额」：必须复用同一个节点。
      以前每次 mount（500ms 一次）都 remove + 新建，节点被反复替换，
@@ -303,13 +314,21 @@
     card.appendChild(btn);
   }
   function ensureWindowControls(card) {
-    var foldSrc = card.querySelector('button[title="折叠账户"]');
+    var foldSrc = [].slice.call(card.querySelectorAll('button[title="折叠账户"]')).filter(function (b) { return !isOwnControl(b); })[0];
     if (!foldSrc) return;
     card.classList.add('lp-account-card');
     var grid = card.closest('.grid');
     if (grid) grid.classList.add('lp-account-grid');
 
-    [].slice.call(card.querySelectorAll('button[title="折叠账户"],button[title="隐藏账户"],button[title="解锁查看"],button[title="重新加锁"]')).forEach(function (b) { mark(b, 'lp-original-action'); });
+    /* 只隐藏 React 自带的三颗按钮：必须跳过我们自己挂在卡片右上角的那排小按钮
+       （它们的 title 同样是「折叠账户 / 隐藏账户」，1.2.40 就是被这里顺带打上
+       lp-original-action 才一起藏掉的，结果卡上只剩「×」）。 */
+    [].slice.call(card.querySelectorAll('button[title="折叠账户"],button[title="隐藏账户"],button[title="解锁查看"],button[title="重新加锁"]')).forEach(function (b) {
+      if (!isOwnControl(b)) mark(b, 'lp-original-action');
+    });
+    [].slice.call(card.querySelectorAll('.lp-winctl-btn.lp-original-action,.lp-amount-toggle.lp-original-action')).forEach(function (b) {
+      b.classList.remove('lp-original-action');
+    });
     var delSrc = findDelete(card);
     mark(delSrc, 'lp-original-action');
 
@@ -340,23 +359,9 @@
       bFold.addEventListener('mousedown', function (e) { e.stopPropagation(); });
       bFold.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
-        // 分类下只有这一个账户时，折叠按钮直接收起整个分类
-        var grid = card.closest('.lp-account-grid');
-        if (grid) {
-          var inGroup = grid.querySelectorAll('.lp-account-card').length;
-          if (inGroup <= 1) {
-            var holder = grid.parentElement;
-            var groupHeader = holder ? holder.querySelector('button') : null;
-            if (groupHeader) {
-              groupHeader.click();
-              setTimeout(mount, 200);
-              return;
-            }
-          }
-        }
-        var src = card.querySelector('button[title="折叠账户"]');
-        if (src) src.click();
-        setTimeout(mount, 180);
+        /* React 的折叠按钮点了无效（见 applyFold 段注释），改由侧车自己维护折叠 */
+        toggleFold(card);
+        setTimeout(mount, 60);
       });
     }
 
@@ -645,6 +650,97 @@
       }
     });
   }
+  /* ── 卡片折叠（自管一套，不再依赖 React 的折叠状态）────────────────
+     React 那颗「折叠账户」按钮在当前版面点了没有任何反应（状态改了也不重绘、
+     存储里始终是 []），所以由侧车自己维护：折叠状态按账户 id 存在
+     ledgerpro:fold-v1，折叠的卡片打 data-lp-folded 隐藏，同组里补一条
+     「已折叠 N 个账户 · 点击展开」的横条，点一下就整组展开。 */
+  var FOLD_KEY = 'ledgerpro:fold-v1';
+  function readFold() {
+    try { var a = JSON.parse(localStorage.getItem(FOLD_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function writeFold(list) {
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(list)); } catch (e) { }
+  }
+  function cardIdMap() {
+    var d = readAppData();
+    var byName = {};
+    (d.accounts || []).forEach(function (a) {
+      if (!a || !a.id || a.archived === true) return;
+      var n = String(a.name || '').replace(/\s+/g, '');
+      if (!n) return;
+      (byName[n] = byName[n] || []).push(a.id);
+    });
+    var cards = [].slice.call(document.querySelectorAll('.lp-account-card'));
+    var out = [];
+    cards.forEach(function (c) {
+      var line = ((c.innerText || '').split('\n')[0] || '').replace(/\s+/g, '');
+      var hit = null;
+      var names = Object.keys(byName).filter(function (n) { return line.indexOf(n) === 0; })
+        .sort(function (a, b) { return b.length - a.length; });
+      for (var i = 0; i < names.length; i++) {
+        var q = byName[names[i]];
+        if (q && q.length) { hit = q.shift(); break; }
+      }
+      if (hit) c.dataset.lpAcct = hit; else if (c.dataset) delete c.dataset.lpAcct;
+      out.push({ card: c, id: hit });
+    });
+    return out;
+  }
+  function applyFold() {
+    var fold = readFold();
+    var map = cardIdMap();
+    var d = readAppData(), nameById = {};
+    (d.accounts || []).forEach(function (a) { if (a && a.id) nameById[a.id] = String(a.name || ''); });
+    map.forEach(function (m) {
+      if (!m.id) return;
+      if (fold.indexOf(m.id) >= 0) m.card.setAttribute('data-lp-folded', '1');
+      else m.card.removeAttribute('data-lp-folded');
+    });
+    [].slice.call(document.querySelectorAll('.lp-account-grid')).forEach(function (grid) {
+      var folded = [].slice.call(grid.querySelectorAll('.lp-account-card[data-lp-folded="1"]'));
+      var strip = [].slice.call(grid.children).filter(function (x) { return x.classList.contains('lp-own-fold-strip'); })[0];
+      if (!folded.length) { if (strip) strip.remove(); return; }
+      var names = folded.map(function (c) { return nameById[c.dataset.lpAcct] || '账户'; });
+      var ids = folded.map(function (c) { return c.dataset.lpAcct; }).filter(Boolean);
+      if (!strip) {
+        strip = document.createElement('button');
+        strip.type = 'button';
+        strip.className = 'lp-own-fold-strip';
+        strip.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          var gridNow = strip.parentElement;
+          var drop = {};
+          if (gridNow) {
+            [].slice.call(gridNow.querySelectorAll('.lp-account-card[data-lp-folded="1"]')).forEach(function (c) {
+              if (c.dataset.lpAcct) drop[c.dataset.lpAcct] = 1;
+            });
+          }
+          writeFold(readFold().filter(function (id) { return !drop[id]; }));
+          applyFold();
+          mount();
+        });
+        grid.appendChild(strip);
+      }
+      var label = '已折叠 <b>' + names.length + '</b> 个账户：' + names.slice(0, 3).join('、') + (names.length > 3 ? ' 等' : '');
+      var html = '<span class="lp-ofs-text">' + label + '</span><span class="lp-ofs-expand">点击展开</span>';
+      if (strip.dataset.lpKey !== html) { strip.dataset.lpKey = html; strip.innerHTML = html; }
+      strip.setAttribute('data-lp-ids', ids.join(','));
+    });
+  }
+  function toggleFold(card) {
+    var id = card.dataset && card.dataset.lpAcct;
+    if (!id) {
+      cardIdMap();
+      id = card.dataset && card.dataset.lpAcct;
+    }
+    if (!id) return;
+    var fold = readFold();
+    var i = fold.indexOf(id);
+    if (i >= 0) fold.splice(i, 1); else fold.push(id);
+    writeFold(fold);
+    applyFold();
+  }
   function markListTable() {
     [].slice.call(document.querySelectorAll('table')).forEach(function (t) {
       var ths = t.querySelectorAll('thead th');
@@ -666,6 +762,7 @@
     compactGroupCollapsed();
     maskGroupTotals();
     syncUnlockState();
+    applyFold();
     scheduleVisibilitySync();
   }
 
