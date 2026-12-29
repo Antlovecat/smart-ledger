@@ -1,10 +1,15 @@
 {
-  "version": "2.0.0-alpha.36",
-  "file": "ledger-app-2.0.0-alpha.36.exe",
-  "size": 22179328,
-  "sha256": "4896e1ea40a4dbb41fa4bc6f2ac907781d03c8c6a627f614908b5563b40e7bb9",
-  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.36/ledger-app-2.0.0-alpha.36.exe",
+  "version": "2.0.0-alpha.37",
+  "file": "ledger-app-2.0.0-alpha.37.exe",
+  "size": 22195712,
+  "sha256": "643d46c20a538d3297f9e8f904ddf1acccba6eebcf0fced7f7b7e15bfee20c2a",
+  "url": "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.37/ledger-app-2.0.0-alpha.37.exe",
+  "urls": [
+    "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.37/ledger-app-2.0.0-alpha.37.exe",
+    "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.37/ledger-app-2.0.0-alpha.37.exe",
+    "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.37/ledger-app-2.0.0-alpha.37.exe"
+  ],
   "notes": [
-    "记一笔金额支持小数点；从账户页进流水后记一笔默认该账户；账户下拉显示账户图标；收支趋势去掉圆点；收支日历按当日净额配色。"
+    "已折叠的账户不再出现在记一笔的账户下拉里（编辑旧流水时仍保留其原账户）；应用内更新支持镜像多源下载，修复国内点立即更新下载不动的问题。"
   ]
 }
