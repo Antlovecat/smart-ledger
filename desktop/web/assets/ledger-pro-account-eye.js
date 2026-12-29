@@ -185,14 +185,17 @@
       var id = accountIdByName(name);
       if (!id) return;
       if (b.title === '重新加锁') { if (!map[id]) { map[id] = 1; changed = true; } }
-      else if (map[id]) { delete map[id]; changed = true; }
+      /* 只增不减：解锁表记录的是「用户亲手解开的账户」，何时删由点击
+         「重新加锁 / 隐藏账户」决定。这里若按按钮标题反删，刚解锁的账户会因为
+         卡片还停在 ****（React 要下一次渲染才露金额）被立刻删掉，等于白记。 */
     });
     if (changed) writeUnlock(map);
   }
   // 旧版这里会把「卡片露着金额」反推写成 accounts[].isHidden=false 落盘。
   // 那个写入会和 React 的内存状态来回打架（存了又被打回 true），
-  // 表现就是卡片金额/「隐藏金额」小标签一直闪。改成只维护会话解锁表。
-  function syncAccountVisibility() { syncUnlockState(); persistUnlockToData(); }
+  // 表现就是卡片金额/「隐藏金额」小标签一直闪。改成只维护会话解锁表，
+  // 真正的「开机还原」交给同步脚本 ledger-pro-account-boot.js（在 App 读数据之前改数据层）。
+  function syncAccountVisibility() { syncUnlockState(); }
   function metricGrid() {
     var leaf = [].slice.call(document.querySelectorAll('*')).find(function (e) { return e.children.length === 0 && e.textContent.trim() === '总资产'; });
     return leaf ? leaf.closest('.grid.grid-cols-12') : null;
@@ -759,47 +762,71 @@
     });
   }
   /* 上次关闭时是「显示金额」，这次打开就应该是「显示金额」。
-     数据层 accounts[].isHidden 是 App 首帧渲染的依据：把它按解锁表落盘，
-     首页看板 / 账户页重开时才会直接露出真金额而不是星号。
-     只处理解锁表里明确解锁过的账户；用户点「重新加锁」时 App 自己会把 isHidden 写回 true。 */
-  function persistUnlockToData() {
-    var map = readUnlock();
-    var ids = Object.keys(map).filter(function (k) { return map[k]; });
-    if (!ids.length) return;
-    var d = readAppData();
-    var list = (d && d.accounts) || [];
-    var changed = false;
-    for (var i = 0; i < list.length; i++) {
-      var a = list[i];
-      if (!a || !a.id) continue;
-      if (ids.indexOf(a.id) < 0) continue;
-      if (a.archived === true) continue;
-      if (a.isHidden !== false) { a.isHidden = false; changed = true; }
-    }
-    if (changed) writeAppData(d);
-  }
+     真正的还原发生在 ledger-pro-account-boot.js（App 读数据之前同步改数据层），
+     运行期一律不改数据层的 isHidden —— 那会和 React 内存状态来回打架，
+     卡片金额 /「隐藏金额」小标签就会闪。 */
 
-  /* 升级后第一次启动：数据层还带着 isHidden=true，但解锁表说「上次是露着的」，
-     直接把 App 自己的「解锁查看」按钮点一下还原，不用用户再点。 */
-  var restoreDeadline = Date.now() + 60000;
-  function restoreUnlockedCards() {
-    if (location.pathname !== '/accounts') return;
-    if (Date.now() > restoreDeadline) return;
+  /* 解锁成功没有可靠事件可听：App 的「解锁查看」会弹隐私密码弹窗，
+     输错就停在弹窗里，点「取消」什么也没发生。所以点完先挂一个「待确认」，
+     只有卡片金额真的从 **** 变成真金额时，才认这次解锁成功、把账户 id 记进解锁表。
+     绝不凭「点了解锁按钮」就写解锁表 —— 那会绕过隐私密码，并且在弹窗还开着时
+     就把数据层的 isHidden 改掉，卡片反而闪。 */
+  var pendingUnlock = null;
+  function cardByName(name) {
+    var cards = [].slice.call(document.querySelectorAll('.lp-account-card,tr'));
+    for (var i = 0; i < cards.length; i++) {
+      if (hostName(cards[i]) === name) return cards[i];
+    }
+    return null;
+  }
+  function watchPendingUnlock() {
+    if (!pendingUnlock) return;
+    if (Date.now() > pendingUnlock.until) { pendingUnlock = null; return; }
+    var card = cardByName(pendingUnlock.name);
+    if (!card) return;
+    if (cardAmountMasked(card)) return;
     var map = readUnlock();
-    var ids = Object.keys(map).filter(function (k) { return map[k]; });
-    if (!ids.length) return;
-    var clicked = false;
-    [].slice.call(document.querySelectorAll('.lp-account-card,tr')).forEach(function (host) {
-      var btn = host.querySelector ? host.querySelector('button[title="解锁查看"]') : null;
-      if (!btn) return;
-      if (btn.classList && (btn.classList.contains('lp-winctl-btn') || btn.classList.contains('lp-amount-toggle'))) return;
-      if (btn.closest && btn.closest('.lp-winctl')) return;
-      var name = hostName(host);
-      var id = name ? accountIdByName(name) : '';
-      if (!id || ids.indexOf(id) < 0) return;
-      try { btn.click(); clicked = true; } catch (e) { }
-    });
-    if (clicked) setTimeout(syncUnlockState, 80);
+    if (!map[pendingUnlock.id]) {
+      map[pendingUnlock.id] = 1;
+      writeUnlock(map);
+    }
+    pendingUnlock = null;
+  }
+  /* 没设隐私密码时，App 的「解锁查看」照样弹一个密码框，但 unlockAccount 在
+     没有密码哈希时永远返回 false —— 用户怎么输都是「密码错误」，根本解不开。
+     这种情况下没有密码在保护这个账户，我们直接按「永久显示」处理：
+     写解锁表 + 当场把数据层 isHidden 改成 false，再让页面重载一次让它生效。 */
+  function hasPrivacyPassword() {
+    var d = readAppData();
+    return !!(d && d.privacyPasswordHash);
+  }
+  function revealAccountNow(id) {
+    var map = readUnlock();
+    if (!map[id]) { map[id] = 1; writeUnlock(map); }
+    try {
+      var d = readAppData();
+      var list = (d && d.accounts) || [];
+      var changed = false;
+      for (var i = 0; i < list.length; i++) {
+        var a = list[i];
+        if (!a || a.id !== id || a.archived === true) continue;
+        if (a.isHidden !== false) { a.isHidden = false; changed = true; }
+      }
+      if (changed) writeAppData(d);
+    } catch (e) { }
+    setTimeout(function () {
+      var reloaded = false;
+      try {
+        if (window.appNative && typeof window.appNative.reloadApp === 'function') {
+          reloaded = true;
+          var p = window.appNative.reloadApp();
+          if (p && typeof p.catch === 'function') p.catch(function () { try { location.reload(); } catch (e) { } });
+        }
+      } catch (e) { }
+      /* 主进程没接住就自己刷一次：刷新后 boot 脚本已把数据层还原成「显示金额」 */
+      if (!reloaded) { try { location.reload(); } catch (e) { } }
+      setTimeout(function () { try { location.reload(); } catch (e) { } }, 700);
+    }, 60);
   }
 
   function mount() {
@@ -815,7 +842,7 @@
     compactGroupCollapsed();
     maskGroupTotals();
     syncUnlockState();
-    restoreUnlockedCards();
+    watchPendingUnlock();
     applyFold();
     scheduleVisibilitySync();
   }
@@ -884,14 +911,15 @@
     }).observe(document.body, { childList: true, subtree: true });
   } catch (e) { /* 忽略 */ }
   /* 用户点 App 的「解锁查看 / 重新加锁」：这两个按钮通常 hover 才出现、标题点完立刻变，
-     500ms 定时扫描经常抓不到，所以改成捕获阶段记下点击时的账户，稍后按标题写持久解锁表，
-     并把 data 层 isHidden 同步成 false（关闭时的显示状态决定下次打开）。 */
+     500ms 定时扫描经常抓不到，所以改成捕获阶段记下点击时的账户。
+     · 点「解锁查看」＝发起解锁 → 只挂待确认，等卡片真的露出金额（输对隐私密码）才记进解锁表；
+     · 点「重新加锁」＝立刻从解锁表里删掉，下次打开就是隐藏状态。 */
   function bindUnlockClick() {
     document.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('button') : null;
       if (!btn) return;
       var title = btn.title || btn.getAttribute('aria-label') || '';
-      if (title !== '解锁查看' && title !== '重新加锁') return;
+      if (title !== '解锁查看' && title !== '重新加锁' && title !== '隐藏账户') return;
       if (btn.classList && (btn.classList.contains('lp-winctl-btn') || btn.classList.contains('lp-amount-toggle'))) return;
       if (btn.closest('.lp-winctl')) return;
       var host = btn.closest('.lp-account-card') || btn.closest('tr') || btn.closest('li');
@@ -899,13 +927,27 @@
       var name = hostName(host);
       var id = name ? accountIdByName(name) : '';
       if (!id) return;
-      setTimeout(function () {
-        var map = readUnlock();
-        if (title === '解锁查看') map[id] = 1; else delete map[id];
-        writeUnlock(map);
-        persistUnlockToData();
-        syncUnlockState();
-      }, 220);
+      if (title === '隐藏账户') {
+        /* 用户把账户重新藏起来：解锁表里去掉，下次打开就是隐藏状态 */
+        pendingUnlock = null;
+        var hm = readUnlock();
+        if (hm[id]) { delete hm[id]; writeUnlock(hm); }
+        return;
+      }
+      if (title === '解锁查看') {
+        if (!hasPrivacyPassword()) {
+          /* 没有隐私密码：拦下 App 那个必然报「密码错误」的弹窗，直接显示 */
+          e.preventDefault();
+          e.stopPropagation();
+          revealAccountNow(id);
+          return;
+        }
+        pendingUnlock = { id: id, name: name, until: Date.now() + 15000 };
+        return;
+      }
+      pendingUnlock = null;
+      var map = readUnlock();
+      if (map[id]) { delete map[id]; writeUnlock(map); }
     }, true);
   }
   bindUnlockClick();

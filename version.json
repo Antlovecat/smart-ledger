@@ -1,15 +1,15 @@
 {
-  "version": "1.2.42",
-  "notes": "智能记账本 1.2.42（Electron 版）；账户金额解锁查看的状态现在会记住：解锁后关闭软件，下次打开同一个账户仍然显示金额，不用每次重新点解锁。",
+  "version": "1.2.43",
+  "notes": "智能记账本 1.2.43（Electron 版）；账户金额解锁状态现在真的会被记住：点开被锁账户的金额后关闭软件，下次打开该账户直接显示金额；点隐藏账户后关闭，下次打开仍是遮码状态。",
   "android": {
-    "versionCode": 354,
-    "size": 56139258,
-    "sha256": "fa4c62bca98a65a6f249e1e91c515c46081272d480c7be6bf025ee7674a4cc30",
-    "notes": "智能记账本 1.2.42（Electron 版）；账户金额解锁查看的状态现在会记住：解锁后关闭软件，下次打开同一个账户仍然显示金额，不用每次重新点解锁。",
+    "versionCode": 355,
+    "size": 56141528,
+    "sha256": "f0ef4715dbe88868fe6c064e54d252adc8203967053a1c1f9ce8a7b13c2b9dda",
+    "notes": "智能记账本 1.2.43（Electron 版）；账户金额解锁状态现在真的会被记住：点开被锁账户的金额后关闭软件，下次打开该账户直接显示金额；点隐藏账户后关闭，下次打开仍是遮码状态。",
     "urls": [
-      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk",
-      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk",
-      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.42/SmartLedger-1.2.42.apk"
+      "https://gh-proxy.com/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.43/SmartLedger-1.2.43.apk",
+      "https://ghfast.top/https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.43/SmartLedger-1.2.43.apk",
+      "https://github.com/Antlovecat/smart-ledger/releases/download/v1.2.43/SmartLedger-1.2.43.apk"
     ]
   }
 }
