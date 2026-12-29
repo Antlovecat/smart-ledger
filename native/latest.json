@@ -1,10 +1,10 @@
 {
-  "version": "2.0.0-alpha.35",
-  "file": "ledger-app-2.0.0-alpha.35.exe",
-  "size": 22128640,
-  "sha256": "95ccc0893fa080226db1f86b8cacbf3ed2d2c824198215ef45b826608ffd0891",
-  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.35/ledger-app-2.0.0-alpha.35.exe",
+  "version": "2.0.0-alpha.36",
+  "file": "ledger-app-2.0.0-alpha.36.exe",
+  "size": 22179328,
+  "sha256": "4896e1ea40a4dbb41fa4bc6f2ac907781d03c8c6a627f614908b5563b40e7bb9",
+  "url": "https://github.com/Antlovecat/smart-ledger/releases/download/native-v2.0.0-alpha.36/ledger-app-2.0.0-alpha.36.exe",
   "notes": [
-    "语音识别隐私提示改为中文，弹窗新增「语音设置」入口；其余同 alpha.34（收支趋势卡、语音记账、人情净额口径）"
+    "记一笔金额支持小数点；从账户页进流水后记一笔默认该账户；账户下拉显示账户图标；收支趋势去掉圆点；收支日历按当日净额配色。"
   ]
 }
